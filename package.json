@@ -1,0 +1,14 @@
+{
+  "name": "sperrzone",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsx --test tests/*.test.ts",
+    "bot": "tsx tools/testbot.ts"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "tsx": "^4.20.0"
+  }
+}

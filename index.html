@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09090a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Sperrzone</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="welt"></canvas>
+
+<header id="kopf">
+  <div class="marke"><i></i><span>SPERRZONE</span></div>
+  <div class="ort"><span class="label" id="kopfPhase">Vorbereitung</span><span class="label" id="kopfOrt">–</span></div>
+  <div class="luecke"></div>
+  <div class="kz" id="kzRundeBox"><span class="label">Runde</span><span class="zahl" id="kzRunde">1</span></div>
+  <div class="kz"><span class="label">Einwohner</span><span class="zahl" id="kzEinw">0</span></div>
+  <div class="kz"><span class="label">Zombies</span><span class="zahl" id="kzZomb">0</span></div>
+  <div class="kz"><span class="label">Geld</span><span class="zahl" id="kzGeld">0</span></div>
+</header>
+
+<aside id="leiste">
+  <div id="liste"></div>
+  <div id="auswahl">
+    <div class="label">Auswahl</div>
+    <div class="titel" id="auswahlTitel">Safezone</div>
+    <div class="info" id="auswahlInfo"></div>
+    <div class="balken"><i id="auswahlBalken"></i></div>
+    <div id="auswahlKnoepfe"></div>
+  </div>
+</aside>
+
+<div id="steuerung">
+  <div id="wellenInfo"><span class="label">Welle</span><span class="zahl" id="wellenZeit">1:40</span></div>
+  <button class="knopf haupt" id="hauptKnopf">Welle starten →</button>
+  <button class="knopf" id="tempoKnopf">1×</button>
+  <button class="knopf" id="pauseKnopf">Pause</button>
+</div>
+<div id="toast"></div>
+
+<section class="ebene an" id="start">
+  <canvas id="startBild"></canvas>
+  <div class="marke"><i></i>SPERRZONE</div>
+  <div class="inhalt">
+    <h1>Sperr<span>zone</span>.</h1>
+    <p class="unterzeile">Halte eine echte Stadt, solange sie noch Menschen hat.</p>
+    <div class="feld">
+      <label class="label" for="ortEingabe">Stadt</label>
+      <input id="ortEingabe" placeholder="Ort oder Stadtteil" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="vorschlaege" id="vorschlaege"></div>
+    <button class="knopf haupt" id="startKnopf">Stadt laden →</button>
+  </div>
+</section>
+
+<section class="ebene" id="laden">
+  <div class="marke"><i></i>SPERRZONE</div>
+  <div class="mitte">
+    <div class="ortname" id="ladenOrt">München Pasing</div>
+    <div class="linie"><i id="ladenBalken"></i></div>
+    <div class="label" id="ladenText">Suche Stadt</div>
+    <div class="knoepfe" id="ladenFehler" hidden>
+      <button class="knopf haupt" id="nochmalLaden">Nochmal versuchen →</button>
+      <button class="textlink" id="ersatzLaden">Ersatzstadt spielen</button>
+      <button class="textlink" id="zurueckStart">Andere Stadt</button>
+    </div>
+  </div>
+</section>
+
+<section class="ebene" id="runde">
+  <div class="tafel">
+    <div class="label rot" id="rundeTitel">Runde 1 überstanden</div>
+    <div class="gross zahl" id="rundeGeld">+0 €</div>
+    <div id="rundeReihen"></div>
+    <div class="knoepfe"><button class="knopf haupt" id="weiterKnopf">Weiter →</button></div>
+  </div>
+</section>
+
+<section class="ebene" id="ende">
+  <div class="tafel">
+    <div class="label rot">Atomschlag</div>
+    <h1>Stadt<br>verloren.</h1>
+    <div id="endeReihen"></div>
+    <div class="knoepfe">
+      <button class="knopf haupt" id="nochmalKnopf">Gleiche Stadt →</button>
+      <button class="textlink" id="neuKnopf">Andere Stadt</button>
+    </div>
+  </div>
+</section>
+<div id="blitz"></div>
+
+<script type="module" src="dist/main.js"></script>
+</body>
+</html>
