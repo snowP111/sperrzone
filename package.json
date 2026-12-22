@@ -5,7 +5,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "tsx --test tests/*.test.ts",
-    "bot": "tsx tools/testbot.ts"
+    "bot": "tsx tools/testbot.ts",
+    "karten": "tsx tools/baue-kartenpakete.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
