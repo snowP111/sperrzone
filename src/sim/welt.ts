@@ -98,6 +98,8 @@ async function starteLader(): Promise<void> {
     await new Promise(r => setTimeout(r, 0));
   }
   lader.laeuft = false;
+  // Während des Ladens wurde die Stadt gewechselt: deren Kacheln warten noch in der Schlange
+  if (Z.stadt !== meine && lader.schlange.length) void starteLader();
 }
 async function ladeKachel(i: number, j: number): Promise<Teil> {
   const st = Z.stadt!;

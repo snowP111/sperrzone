@@ -43,3 +43,15 @@ for (const ort of ORTE.filter(o => !o.ersatz)) {
     } finally { globalThis.fetch = echt; }
   });
 }
+
+test('Stadtwechsel mitten im Laden: die neue Stadt lädt trotzdem fertig', async () => {
+  const [a, b] = ORTE.filter(o => !o.ersatz), echt = globalThis.fetch;
+  globalThis.fetch = async u => { throw new Error('Netzabfrage: ' + u); };
+  try {
+    void ladeUndStarte(a.name, a, () => {}).catch(() => {});
+    await new Promise(r => setTimeout(r, 5));
+    const zeit = new Promise<never>((_, nein) => setTimeout(() => nein(new Error('lädt endlos')), 15000).unref());
+    await Promise.race([ladeUndStarte(b.name, b, () => {}), zeit]);
+    assert.equal(Z.stadt!.name, b.name);
+  } finally { globalThis.fetch = echt; }
+});

@@ -124,3 +124,24 @@ export function verbindeRinge(wege: Linie[]): Linie[] {
   }
   return fertig;
 }
+
+/** Dreiecke eines einfachen Vielecks (Ohren abschneiden); reicht für Hausumrisse. */
+export function dreiecke(p: Linie): number[] {
+  const n = p.length, idx = [...Array(n).keys()], out: number[] = [];
+  let fl = 0; for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; fl += a[0] * b[1] - b[0] * a[1]; }
+  if (fl < 0) idx.reverse();
+  const kreuz = (a: number, b: number, c: number) => (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[b][1] - p[a][1]) * (p[c][0] - p[a][0]);
+  let schutz = n * n;
+  while (idx.length > 3 && schutz-- > 0) {
+    let gefunden = false;
+    for (let i = 0; i < idx.length; i++) {
+      const a = idx[(i + idx.length - 1) % idx.length], b = idx[i], c = idx[(i + 1) % idx.length];
+      if (kreuz(a, b, c) <= 0) continue;
+      if (idx.some(q => q !== a && q !== b && q !== c && kreuz(a, b, q) >= 0 && kreuz(b, c, q) >= 0 && kreuz(c, a, q) >= 0)) continue;
+      out.push(a, b, c); idx.splice(i, 1); gefunden = true; break;
+    }
+    if (!gefunden) break;
+  }
+  if (idx.length === 3) out.push(...idx);
+  return out;
+}

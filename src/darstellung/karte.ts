@@ -4,8 +4,8 @@ import { Linie, bbox, mulberry32, teilLinie } from '../geometrie.js';
 import type { Strasse } from '../kartendaten.js';
 import type { BrueckeBild, HausBild, TeilBild } from '../protokoll.js';
 
-export const F = { boden: '#0d0d0f', strasse: '#1d1d21', haus: '#25252a', hausKante: '#303036', wasser: '#0d171f',
-  park: '#0f1310', bruecke: '#3b3b42', brueckeKante: '#4b4b53', schutt: '#1a1612', text: '#ebe9e4', akzent: '#e8253b', buerger: '#ebe9e4' };
+export const F = { boden: '#0f1013', strasse: '#27282e', haus: '#2e3037', hausKante: '#44464f', wasser: '#12293b',
+  park: '#131d17', bruecke: '#3b3b42', brueckeKante: '#4b4b53', schutt: '#1a1612', text: '#ebe9e4', akzent: '#e8253b', buerger: '#ebe9e4' };
 
 interface IndexEintrag { strassen: Strasse[]; wasserFl: Linie[][]; wasserLin: Strasse[]; bruecken: BrueckeBild[]; parks: Linie[]; }
 const BW = Math.ceil(2 * R_MAX / BK);
@@ -95,7 +95,7 @@ function renderBild(hoch: boolean, i: number, j: number): HTMLCanvasElement {
   g.beginPath(); for (const h of normal) pfad(g, h.pts);
   g.fillStyle = F.haus; g.fill(); g.lineWidth = 0.7; g.strokeStyle = F.hausKante; g.stroke();
   g.beginPath(); for (const h of spezial) pfad(g, h.pts);
-  g.fillStyle = '#34343a'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#8f8d87'; g.stroke();
+  g.fillStyle = '#4a4a52'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#b9b5ad'; g.stroke();
   for (const h of schutt) {
     const fx = h.fx || 0, fy = h.fy || 0;
     g.fillStyle = F.schutt;
