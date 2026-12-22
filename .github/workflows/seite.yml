@@ -28,7 +28,7 @@ jobs:
       - name: Seite zusammenstellen
         run: |
           mkdir _site
-          cp -r index.html style.css dist _site/
+          cp -r index.html style.css dist karten _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

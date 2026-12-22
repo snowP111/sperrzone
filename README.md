@@ -24,6 +24,7 @@ python3 -m http.server 8000   # dann http://localhost:8000
 | `src/darstellung/` | Kartenbild (Kacheln) und Szene |
 | `src/main.ts` | Oberfläche, Eingabe, Laden |
 | `src/kartendaten.ts` | OpenStreetMap (Overpass) und Ersatzstadt |
+| `karten/`, `src/kartenpakete.ts` | feste Karten (Pasing, Oradea, New York), erzeugt mit `npm run karten` |
 | `tests/`, `tools/testbot.ts` | Tests und Test-Bot |
 
-Kartendaten © OpenStreetMap-Mitwirkende (ODbL).
+Kartendaten (auch in `karten/`) © OpenStreetMap-Mitwirkende, [ODbL](https://www.openstreetmap.org/copyright).

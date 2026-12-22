@@ -70,6 +70,10 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--akzent); ou
   opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; pointer-events: none; }
 #toast.an { opacity: 1; transform: none; }
 
+/* Quellenangabe (ODbL), auch auf dem Ladebildschirm sichtbar */
+#quelle { position: fixed; right: calc(var(--leiste) + 8px); bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 2;
+  font: 400 10px/1 var(--sans); color: var(--gedaempft); text-decoration: none; }
+
 /* Vollbild-Ebenen */
 .ebene { position: fixed; inset: 0; background: var(--bg); display: none; }
 .ebene.an { display: block; }
@@ -126,7 +130,8 @@ h1 span { color: var(--akzent); }
   #auswahlKnoepfe { display: flex; overflow-x: auto; }
   #auswahlKnoepfe .zeile:first-child { border-left: 0; padding-left: 0; }
   #steuerung { bottom: calc(76px + env(safe-area-inset-bottom)); }
-  body.auswahl-an #steuerung, body.auswahl-an #toast { display: none; }
+  body.auswahl-an #steuerung, body.auswahl-an #toast, body.auswahl-an #quelle { display: none; }
+  #quelle { right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); }
   #toast { bottom: calc(140px + env(safe-area-inset-bottom)); right: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { #toast, #laden .linie i { transition: none; } }

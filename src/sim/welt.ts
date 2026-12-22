@@ -2,6 +2,7 @@
 import { BK, CELL, GW, KACHEL, MAX_PUNKTE, R_MAX, SPEZIAL, SpezialTyp } from '../balance.js';
 import { bbox, flaecheZentrum, fuelleLinie, fuellePoly, mulberry32, zelle } from '../geometrie.js';
 import { Teil, cacheLesen, cacheSchreiben, ersatzKachel, osmZuTeil, overpassAnfrage, overpassHolen, schaetzeBewohner } from '../kartendaten.js';
+import { paketKachel } from '../kartenpakete.js';
 import type { BrueckeBild, HausBild } from '../protokoll.js';
 import { Haus, Stadt, Z, bauArt, bauVon, begehbar, brueckeVon, hausVon, imKreis, melde, sende, wasser } from './zustand.js';
 import { besiedleNeu } from './spiel.js';
@@ -64,7 +65,9 @@ export function fordereAn(r: number): void {
   const st = Z.stadt!;
   for (const [i, j] of kachelnFuer(Math.min(r, R_MAX))) {
     const k = kachelSchluessel(i, j);
-    if (!st.kacheln.has(k)) { st.kacheln.set(k, 'wartet'); lader.schlange.push([i, j]); }
+    if (st.kacheln.has(k)) continue;
+    st.kacheln.set(k, 'wartet'); lader.schlange.push([i, j]);
+    if (!st.ersatz) void paketKachel(st.lat0, st.lon0, i, j);   // Paketdateien gleichzeitig holen
   }
   void starteLader();
 }
@@ -103,9 +106,10 @@ async function ladeKachel(i: number, j: number): Promise<Teil> {
   const x0 = i * KACHEL, x1 = x0 + KACHEL, y0 = j * KACHEL, y1 = y0 + KACHEL;
   const bb = [st.lat0 - y1 / ky, st.lon0 + x0 / kx, st.lat0 - y0 / ky, st.lon0 + x1 / kx];
   const schluessel = `v3,${st.lat0.toFixed(4)},${st.lon0.toFixed(4)},${i},${j}`;
-  let elemente: any[] = await cacheLesen(schluessel);
+  let elemente: any[] | null = await paketKachel(st.lat0, st.lon0, i, j, true);
+  if (!elemente) elemente = await cacheLesen(schluessel);
   if (!elemente) { elemente = (await overpassHolen(overpassAnfrage(bb))).elements; void cacheSchreiben(schluessel, elemente); }
-  const neu = elemente.filter(e => { const k = e.type + e.id; if (st.ids.has(k)) return false; st.ids.add(k); return true; });
+  const neu = elemente!.filter(e => { const k = e.type + e.id; if (st.ids.has(k)) return false; st.ids.add(k); return true; });
   return osmZuTeil(neu, st.lat0, st.lon0);
 }
 
