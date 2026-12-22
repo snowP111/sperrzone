@@ -6,91 +6,112 @@
 <meta name="theme-color" content="#09090a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Sperrzone</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="welt"></canvas>
 
+<!-- Spielfeld: Kopf oben, Bauleiste unten (Handy) bzw. rechts (Mac) -->
 <header id="kopf">
-  <div class="marke"><i></i><span>SPERRZONE</span></div>
-  <div class="ort"><span class="label" id="kopfPhase">Vorbereitung</span><span class="label" id="kopfOrt">–</span></div>
-  <div class="luecke"></div>
-  <div class="kz" id="kzRundeBox"><span class="label">Runde</span><span class="zahl" id="kzRunde">1</span></div>
-  <div class="kz"><span class="label">Einwohner</span><span class="zahl" id="kzEinw">0</span></div>
-  <div class="kz"><span class="label">Zombies</span><span class="zahl" id="kzZomb">0</span></div>
-  <div class="kz"><span class="label">Geld</span><span class="zahl" id="kzGeld">0</span></div>
+  <button class="rund" id="menueKnopf" aria-label="Menü"></button>
+  <div class="lage">
+    <span class="phase" id="kopfPhase">Aufbau</span>
+    <span class="uhr zahl" id="wellenZeit"></span>
+  </div>
+  <div class="werte">
+    <div class="kz"><span class="label">Einwohner</span><span class="zahl" id="kzEinw">0</span></div>
+    <div class="kz"><span class="label">Zombies</span><span class="zahl" id="kzZomb">0</span></div>
+    <div class="kz"><span class="label">Geld</span><span class="zahl" id="kzGeld">0</span></div>
+  </div>
+  <div class="verlauf"><i id="wellenBalken"></i></div>
 </header>
+<div id="toast" role="status"></div>
 
-<aside id="leiste">
-  <div id="liste"></div>
+<section id="tafel" aria-label="Bauen">
+  <a id="quelle" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a>
+  <button class="rund" id="mitteKnopf" aria-label="Karte einpassen"></button>
+  <div id="bau">
+    <div id="reiter" role="tablist"></div>
+    <div id="liste"></div>
+  </div>
   <div id="auswahl">
-    <div class="label">Auswahl</div>
-    <div class="titel" id="auswahlTitel">Safezone</div>
-    <div class="info" id="auswahlInfo"></div>
+    <div class="auswahlkopf"><span id="auswahlBild"></span><div><div class="titel" id="auswahlTitel"></div><div class="stufe" id="auswahlStufe"></div></div>
+      <button class="rund" id="auswahlZu" aria-label="Auswahl schließen"></button></div>
     <div class="balken"><i id="auswahlBalken"></i></div>
+    <div class="info" id="auswahlInfo"></div>
     <div id="auswahlKnoepfe"></div>
   </div>
-</aside>
+  <div id="steuerung">
+    <button class="knopf haupt" id="hauptKnopf">Welle starten</button>
+    <div class="tempo" id="tempo" role="group" aria-label="Tempo"><button data-tempo="1">1×</button><button data-tempo="2">2×</button><button data-tempo="3">3×</button></div>
+    <button class="knopf" id="pauseKnopf"></button>
+    <div id="hinweis"><span id="hinweisBild"></span><div><b id="hinweisTitel"></b><span id="hinweisText"></span></div><button class="knopf" id="abbrechen">Fertig</button></div>
+  </div>
+</section>
+<div id="pausiert">Pause</div>
 
-<div id="steuerung">
-  <div id="wellenInfo"><span class="label">Welle</span><span class="zahl" id="wellenZeit">1:40</span></div>
-  <button class="knopf haupt" id="hauptKnopf">Welle starten →</button>
-  <button class="knopf" id="tempoKnopf">1×</button>
-  <button class="knopf" id="pauseKnopf">Pause</button>
-</div>
-<div id="toast"></div>
-<a id="quelle" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a>
-
-<section class="ebene an" id="start">
-  <canvas id="startBild"></canvas>
-  <div class="marke"><i></i>SPERRZONE</div>
-  <div class="inhalt">
-    <h1>Sperr<span>zone</span>.</h1>
-    <p class="unterzeile">Halte eine echte Stadt, solange sie noch Menschen hat.</p>
-    <div class="feld">
-      <label class="label" for="ortEingabe">Stadt</label>
-      <input id="ortEingabe" placeholder="Ort oder Stadtteil" autocomplete="off" spellcheck="false">
-    </div>
-    <div class="vorschlaege" id="vorschlaege"></div>
-    <button class="knopf haupt" id="startKnopf">Stadt laden →</button>
+<!-- Vorspann: Titel, Menü, Städtewahl vor der 3D-Stadt -->
+<section id="vorspann" class="an">
+  <canvas id="titelBild"></canvas><div class="schleier"></div>
+  <div class="bild an" data-bild="titel">
+    <h1 class="logo" aria-label="Sperrzone">SPERR<span>ZONE</span></h1>
+    <button class="start-hinweis"><span class="maus">Beliebige Taste drücken</span><span class="finger">Zum Starten tippen</span></button>
+    <span class="fuss">Karten © OpenStreetMap-Mitwirkende</span>
+  </div>
+  <div class="bild" data-bild="menue">
+    <div class="logo klein" aria-hidden="true">SPERR<span>ZONE</span></div>
+    <nav class="liste">
+      <button class="eintrag" data-tun="stadt">Einsatz starten</button>
+      <button class="eintrag" data-tun="handbuch">Handbuch</button>
+      <button class="eintrag" data-tun="optionen">Optionen</button>
+    </nav>
+  </div>
+  <div class="bild" data-bild="stadt">
+    <h2>Einsatzort</h2>
+    <div id="staedte" role="radiogroup" aria-label="Einsatzort"></div>
+    <div class="unten"><button class="zurueck" data-tun="zurueck">Zurück</button><button class="knopf haupt" id="startKnopf" data-tun="starten">Einsatz starten</button></div>
   </div>
 </section>
 
-<section class="ebene" id="laden">
-  <div class="marke"><i></i>SPERRZONE</div>
-  <div class="mitte">
-    <div class="ortname" id="ladenOrt">München Pasing</div>
+<section id="laden">
+  <div class="ladeninhalt">
+    <div class="ortname" id="ladenOrt"></div>
     <div class="linie"><i id="ladenBalken"></i></div>
-    <div class="label" id="ladenText">Suche Stadt</div>
+    <div class="ladenfuss"><span class="label" id="ladenText"></span></div>
+    <p id="ladenTipp"></p>
     <div class="knoepfe" id="ladenFehler" hidden>
-      <button class="knopf haupt" id="nochmalLaden">Nochmal versuchen →</button>
-      <button class="textlink" id="ersatzLaden">Ersatzstadt spielen</button>
-      <button class="textlink" id="zurueckStart">Andere Stadt</button>
+      <button class="knopf haupt" id="nochmalLaden">Nochmal versuchen</button>
+      <button class="knopf" id="ersatzLaden">Ersatzstadt spielen</button>
+      <button class="zurueck" id="zurueckStart">Andere Stadt</button>
     </div>
   </div>
 </section>
 
-<section class="ebene" id="runde">
-  <div class="tafel">
-    <div class="label rot" id="rundeTitel">Runde 1 überstanden</div>
-    <div class="gross zahl" id="rundeGeld">+0 €</div>
-    <div id="rundeReihen"></div>
-    <div class="knoepfe"><button class="knopf haupt" id="weiterKnopf">Weiter →</button></div>
-  </div>
-</section>
+<!-- Überlagerungen: aus dem Menü und aus dem Spiel erreichbar -->
+<section class="ueber" data-bild="pause"><div class="kasten">
+  <h2>Pause</h2>
+  <nav class="liste">
+    <button class="eintrag" data-tun="weiterspielen">Weiterspielen</button>
+    <button class="eintrag" data-tun="handbuch">Handbuch</button>
+    <button class="eintrag" data-tun="optionen">Optionen</button>
+    <button class="eintrag" data-tun="neustart">Neu beginnen</button>
+    <button class="eintrag" data-tun="beenden">Zum Hauptmenü</button>
+  </nav></div></section>
+<section class="ueber" data-bild="optionen"><div class="kasten"><h2>Ton</h2><div id="regler"></div><button class="zurueck" data-tun="zurueck">Zurück</button></div></section>
+<section class="ueber" data-bild="handbuch"><div class="kasten"><h2>Handbuch</h2><ul id="handbuchListe"></ul><button class="zurueck" data-tun="zurueck">Zurück</button></div></section>
 
-<section class="ebene" id="ende">
-  <div class="tafel">
-    <div class="label rot">Atomschlag</div>
-    <h1>Stadt<br>verloren.</h1>
-    <div id="endeReihen"></div>
-    <div class="knoepfe">
-      <button class="knopf haupt" id="nochmalKnopf">Gleiche Stadt →</button>
-      <button class="textlink" id="neuKnopf">Andere Stadt</button>
-    </div>
-  </div>
-</section>
+<section class="ueber" id="runde"><div class="kasten ergebnis">
+  <div class="rang" id="rundeRang" aria-label="Bewertung"></div>
+  <h2 id="rundeTitel"></h2>
+  <div class="gross zahl" id="rundeGeld"></div>
+  <div id="rundeReihen"></div>
+  <button class="knopf haupt" id="weiterKnopf">Weiter</button></div></section>
+<section class="ueber" id="ende"><div class="kasten ergebnis">
+  <h1 class="verloren">Stadt<br>verloren</h1>
+  <div class="bestwert" id="endeBest" hidden>Neuer Bestwert</div>
+  <div id="endeReihen"></div>
+  <div class="knoepfe"><button class="knopf haupt" id="nochmalKnopf">Nochmal</button><button class="knopf" id="neuKnopf">Andere Stadt</button></div></div></section>
 <div id="blitz"></div>
 
 <script type="module" src="dist/main.js"></script>

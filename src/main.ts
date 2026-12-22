@@ -1,10 +1,15 @@
-/* Oberfläche: Eingabe, Seitenleiste, Kopf, Laden. Die Simulation läuft im Worker. */
+/* Oberfläche im Spiel: Eingabe, Kopf, Bauleiste, Auswahl, Laden, Ergebnis. Menüs: oberflaeche/menue.ts.
+   Die Simulation läuft im Worker. */
 import { ARTEN, Art, EINHEIT, ORTE, Ort, WELLEN_DAUER, ZONE_AUSBAU } from './balance.js';
+import { titelstadt } from './darstellung/titelstadt.js';
+import { imVorspann, menueOffen, menueTaste, merkeBestwert, schliesseAlles, starteMenue, zeigePause, zeigeTitel } from './oberflaeche/menue.js';
+import { KURZ, symbol } from './oberflaeche/symbole.js';
+import { setzeMusik, spiele } from './oberflaeche/ton.js';
 import { abstandSegment } from './geometrie.js';
 import type { Aktion, AnWorker, EinheitBild, Schnappschuss, VomWorker } from './protokoll.js';
 import { brueckeAendern, hausAendern, karteLeeren, teilAufnehmen } from './darstellung/karte.js';
 import { Auswahl, Vorschau, ansicht, cam, setzeKontext, sx, sy, wx, wy, zeichne } from './darstellung/szene.js';
-import { startBild } from './darstellung/startbild.js';
+
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const fmt = (n: number) => Math.round(n).toLocaleString('de-DE');
@@ -22,7 +27,7 @@ worker.onmessage = (e: MessageEvent<VomWorker>) => {
   const m = e.data;
   switch (m.t) {
     case 'laden': ladeStand(m.text, m.anteil); break;
-    case 'ladefehler': $('#ladenText').textContent = m.text; $('#ladenFehler').hidden = false; break;
+    case 'ladefehler': $('#ladenText').textContent = m.text; $('#ladenTipp').textContent = ''; $('#ladenFehler').hidden = false; titelstadt.stuerze(false); break;
     case 'bereit': bereit(m.einwohner); break;
     case 'teil': teilAufnehmen(m.teil); break;
     case 'haus': hausAendern(m.idx, m.steht, m.fx, m.fy, m.typ); break;
@@ -30,20 +35,31 @@ worker.onmessage = (e: MessageEvent<VomWorker>) => {
     case 'zustand': { const { t, ...s } = m; neuerZustand(s as Schnappschuss); break; }
     case 'pruefung': pruefung = m; break;
     case 'auswahl': auswahl = { typ: m.typ, id: m.id }; werkzeug = m.typ === 'zone' ? null : werkzeug; zeigeAuswahl(true); break;
-    case 'rundeEnde':
+    case 'rundeEnde': {
       $('#rundeTitel').textContent = m.titel; $('#rundeGeld').textContent = m.betrag;
-      $('#rundeReihen').innerHTML = m.reihen.map(r => `<div class="reihe"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
-      $('#runde').classList.add('an');
+      const anteil = vorWelle > 0 && snap ? snap.spiel.einwohner / vorWelle : 1;      // Rang nur für die Ehre: Anteil der Überlebenden
+      $('#rundeRang').textContent = anteil >= 0.98 ? 'S' : anteil >= 0.92 ? 'A' : anteil >= 0.8 ? 'B' : anteil >= 0.6 ? 'C' : 'D';
+      reihen('#rundeReihen', m.reihen); if (merkeBestwert(stadtName(), snap?.spiel.runde || 0)) besterNeu = true;
+      $('#runde').classList.add('an'); spiele('sieg'); $('#weiterKnopf').focus({ preventScroll: true });
       break;
+    }
     case 'ende':
+      if (!laeuft) break;
       $('#blitz').animate([{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 0 }], { duration: 2400, easing: 'ease-out' });
-      $('#endeReihen').innerHTML = m.reihen.map(r => `<div class="reihe"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
-      $('#ende').classList.add('an');
+      reihen('#endeReihen', m.reihen); $('#endeBest').hidden = !besterNeu;
+      $('#ende').classList.add('an'); spiele('ende'); $('#nochmalKnopf').focus({ preventScroll: true });
       break;
   }
 };
 
+/** Einwohner zu Beginn der Welle (für den Rang) und ob dieses Spiel einen neuen Bestwert gebracht hat */
+let vorWelle = 0, besterNeu = false;
+const stadtName = () => letzterVersuch?.[1]?.name || letzterVersuch?.[0] || '';
+function reihen(ziel: string, l: [string, string][]): void {
+  $(ziel).replaceChildren(...l.map(([a, b], i) => { const z = document.createElement('div'), x = document.createElement('span'), y = document.createElement('span'); z.className = 'reihe'; z.style.animationDelay = 0.15 + i * 0.07 + 's'; x.textContent = a; y.textContent = b; z.append(x, y); return z; }));
+}
 function neuerZustand(s: Schnappschuss): void {
+  if (imVorspann()) return;                 // Nachzügler einer verlassenen Partie
   const altPhase = snap?.spiel.phase;
   snap = s;
   for (const t of s.meldungen) toast(t);
@@ -51,14 +67,19 @@ function neuerZustand(s: Schnappschuss): void {
   if (auswahl && !findeAuswahl()) { auswahl = null; zeigeAuswahl(true); }
 }
 
-/* ---------- Kopf, Leiste, Auswahl ---------- */
+/* ---------- Kopf, Bauleiste, Auswahl ---------- */
+$('#menueKnopf').innerHTML = symbol('menue'); $('#mitteKnopf').innerHTML = symbol('mitte'); $('#auswahlZu').innerHTML = symbol('zu');
+const breit = matchMedia('(min-width: 900px), (min-width: 640px) and (max-height: 480px)')   // Tafel rechts; gleich wie in style.css;
+const GRUPPEN: { name: string; arten: Art[] }[] = [];
+for (const a of ARTEN) { if (EINHEIT[a].gruppe) GRUPPEN.push({ name: EINHEIT[a].gruppe!, arten: [] }); GRUPPEN[GRUPPEN.length - 1].arten.push(a); }
+let gruppe = 0;
+
 function setzePhase(p: string): void {
-  $('#kopfPhase').textContent = p === 'welle' ? 'Welle läuft' : p === 'planung' ? 'Vorbereitung' : p === 'rundeEnde' ? 'Runde vorbei' : 'Ende';
-  $('#hauptKnopf').style.display = p === 'planung' ? '' : 'none';
-  $('#wellenInfo').style.display = p === 'welle' ? 'flex' : 'none';
-  $('#tempoKnopf').style.display = p === 'welle' ? '' : 'none';
-  $('#pauseKnopf').style.display = p === 'welle' ? '' : 'none';
+  document.body.dataset.phase = p;
+  if (p === 'welle') { vorWelle = snap?.spiel.einwohner || 0; spiele('welle'); }
   if (p !== 'planung' && p !== 'welle') { werkzeug = null; bauStart = null; }
+  hinweisStand(); aktualisiereHUD();
+  if (p === 'planung' && laeuft) passeKameraAn();      // die Karte ist gewachsen
 }
 function verfuegbar(art: Art): boolean {
   if (!snap) return false;
@@ -70,110 +91,141 @@ function verfuegbar(art: Art): boolean {
 }
 function baueListe(): void {
   if (!snap) return;
-  $('#liste').innerHTML = ARTEN.map((a, k) => {
-    const d = EINHEIT[a];
-    const preis = a === 'safezone' ? (snap!.spiel.safezoneFrei > 0 ? snap!.spiel.safezoneFrei + ' frei' : 'nächste Runde') : fmt(d.preis) + ' €';
-    return (d.gruppe ? `<div class="label gruppe">${d.gruppe}</div>` : '') +
-      `<button class="zeile${werkzeug === a ? ' aktiv' : ''}" data-art="${a}" ${verfuegbar(a) ? '' : 'disabled'}>
-        <span class="taste">${k < 9 ? k + 1 : k === 9 ? 0 : ''}</span><span class="name">${d.name}</span><span class="preis">${preis}</span></button>`;
-  }).join('');
+  $('#reiter').innerHTML = GRUPPEN.map((g, i) => `<button role="tab" aria-selected="${i === gruppe}" data-gruppe="${i}">${g.name}</button>`).join('');
+  const karte = (a: Art) => {
+    const d = EINHEIT[a], k = ARTEN.indexOf(a), frei = snap!.spiel.safezoneFrei, da = verfuegbar(a);
+    const preis = a === 'safezone' ? (frei > 0 ? frei + ' frei' : 'gesetzt') : a === 'schiff' && !snap!.spiel.hatWasser ? 'kein Wasser' : fmt(d.preis) + ' €';
+    return `<button class="bauteil${werkzeug === a ? ' aktiv' : ''}" data-art="${a}" aria-pressed="${werkzeug === a}" title="${KURZ[a]}" ${da ? '' : 'disabled'}>
+      ${symbol(a)}<span class="name">${d.name}</span><span class="preis">${preis}</span>${k < 10 ? `<kbd>${(k + 1) % 10}</kbd>` : ''}</button>`;
+  };
+  const l = $('#liste'), stand = l.scrollLeft;
+  l.innerHTML = breit.matches ? GRUPPEN.map(g => `<div class="label gruppe">${g.name}</div>` + g.arten.map(karte).join('')).join('') : GRUPPEN[gruppe].arten.map(karte).join('');
+  l.scrollLeft = stand;
 }
-$('#liste').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('.zeile') as HTMLButtonElement | null; if (!b || b.disabled) return; waehleWerkzeug(b.dataset.art as Art); });
+breit.addEventListener('change', () => { baueListe(); passeKameraAn(); });
+$('#reiter').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (!b) return; gruppe = +b.dataset.gruppe!; $('#liste').scrollLeft = 0; spiele('wahl'); baueListe(); $('#liste').scrollLeft = 0; });
+$('#liste').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('.bauteil') as HTMLButtonElement | null; if (!b || b.disabled) return; waehleWerkzeug(b.dataset.art as Art); });
 function waehleWerkzeug(a: Art): void {
-  if (!verfuegbar(a)) return;
-  werkzeug = werkzeug === a ? null : a; auswahl = null; bauStart = null;
-  if (werkzeug && EINHEIT[werkzeug].linie) toast(werkzeug === 'patrouille' ? 'Start und Ende der Route antippen' : 'Anfang und Ende antippen');
-  baueListe(); zeigeAuswahl(true);
+  if (!verfuegbar(a)) { spiele('nein'); return; }
+  werkzeug = werkzeug === a ? null : a; auswahl = null; bauStart = null; spiele(werkzeug ? 'ok' : 'zurueck');
+  if (werkzeug) gruppe = GRUPPEN.findIndex(g => g.arten.includes(a));
+  baueListe(); zeigeAuswahl(true); hinweisStand();
 }
+/** Solange etwas gebaut wird, steht unten, was – und wie man aufhört. */
+function hinweisStand(): void {
+  document.body.classList.toggle('baut', !!werkzeug); if (!werkzeug) return;
+  const d = EINHEIT[werkzeug];
+  $('#hinweisBild').innerHTML = symbol(werkzeug); $('#hinweisTitel').textContent = d.name;
+  $('#hinweisText').textContent = d.linie ? (bauStart ? 'Ende antippen' : werkzeug === 'patrouille' ? 'Start der Route antippen' : 'Anfang antippen') : KURZ[werkzeug];
+}
+function werkzeugWeg(): void { werkzeug = null; bauStart = null; baueListe(); hinweisStand(); }
+$('#abbrechen').addEventListener('click', () => { spiele('zurueck'); werkzeugWeg(); });
+$('#auswahlZu').addEventListener('click', () => { spiele('zurueck'); auswahl = null; zeigeAuswahl(true); });
 function findeAuswahl(): any {
   if (!snap || !auswahl) return null;
   if (auswahl.typ === 'zone') return snap.zonen.find(z => z.id === auswahl!.id) || null;
   if (auswahl.typ === 'nest') return snap.nester.find(n => n.id === auswahl!.id) || null;
   return snap.einheiten.find(u => u.id === auswahl!.id) || null;
 }
-const zeile = (daten: string, name: string, preis: string, aus: boolean) => `<button class="zeile" ${daten} ${aus ? 'disabled' : ''}><span class="name">${name}</span><span class="preis">${preis}</span></button>`;
+const taste = (daten: string, name: string, preis: string, aus: boolean) => `<button class="tat" ${daten} ${aus ? 'disabled' : ''}><span>${name}</span><b>${preis}</b></button>`;
 let auswahlSig = '';
 function zeigeAuswahl(erzwingen = false): void {
-  const box = $('#auswahl'), o = findeAuswahl();
+  const o = findeAuswahl();
   document.body.classList.toggle('auswahl-an', !!o);
-  if (!o || !snap) { box.classList.remove('an'); auswahlSig = ''; return; }
-  const sig = JSON.stringify([auswahl, Math.round(o.hp), o.stufe, o.anzahl, o.wert, o.upPreis, o.sp, snap.spiel.geld >= 400, snap.spiel.geld >= (o.upPreis || 0), snap.spiel.phase]);
+  if (!o || !snap) { auswahlSig = ''; return; }
+  const sig = JSON.stringify([auswahl, Math.round(o.hp), o.stufe, Math.round(o.anzahl), o.wert, o.upPreis, o.sp, snap.spiel.geld >= 400, snap.spiel.geld >= (o.upPreis || 0), snap.spiel.geld >= 500, snap.spiel.geld >= 600, snap.spiel.phase]);
   if (!erzwingen && sig === auswahlSig) return;
   auswahlSig = sig;
-  box.classList.add('an');
-  if (auswahl!.typ === 'zone') {
-    $('#auswahlTitel').textContent = 'Safezone ' + o.nr;
-    $('#auswahlInfo').textContent = `${fmt(o.anzahl)} / ${fmt(o.kap)} Menschen · ${o.wachen} Wachen · Tore ${fmt(o.hp)} / ${fmt(o.max)}` + (o.gebrochen ? ' · durchbrochen' : '');
-    $('#auswahlBalken').style.width = (100 * o.hp / o.max) + '%';
-    $('#auswahlKnoepfe').innerHTML = ([['tore', 'Tore verstärken'], ['wachen', 'Wachen +2'], ['platz', 'Erweitern']] as const)
-      .map(([id, n]) => zeile(`data-up="${id}"`, n, fmt(ZONE_AUSBAU[id]) + ' €', snap!.spiel.geld < ZONE_AUSBAU[id])).join('') + zeile('data-aufloesen="1"', 'Auflösen', '', false);
-  } else if (auswahl!.typ === 'nest') {
-    $('#auswahlTitel').textContent = 'Zombie-Nest';
-    $('#auswahlInfo').textContent = `Leben ${fmt(Math.max(0, o.hp))} / ${fmt(o.max)} · erzeugt Zombies. Wirkt: Luftschlag, Sprengung, Artillerie, Panzer, Granaten.`;
+  const setze = (bild: string, titel: string, stufe: string, infos: string[], tasten: string) => {
+    $('#auswahlBild').innerHTML = bild; $('#auswahlTitel').textContent = titel; $('#auswahlStufe').textContent = stufe;
+    $('#auswahlInfo').replaceChildren(...infos.map(t => Object.assign(document.createElement('span'), { textContent: t }))); $('#auswahlKnoepfe').innerHTML = tasten;
     $('#auswahlBalken').style.width = (100 * Math.max(0, o.hp) / o.max) + '%';
-    $('#auswahlKnoepfe').innerHTML = '';
+  };
+  if (auswahl!.typ === 'zone') {
+    setze(symbol('safezone'), 'Safezone ' + o.nr, o.gebrochen ? 'Durchbrochen' : `${fmt(o.anzahl)} / ${fmt(o.kap)} Menschen`, [o.wachen + ' Wachen', `Tore ${fmt(o.hp)} / ${fmt(o.max)}`],
+      ([['tore', 'Tore verstärken'], ['wachen', 'Zwei Wachen'], ['platz', 'Erweitern']] as const).map(([id, n]) => taste(`data-up="${id}"`, n, fmt(ZONE_AUSBAU[id]) + ' €', snap!.spiel.geld < ZONE_AUSBAU[id])).join('') + taste('data-aufloesen="1"', 'Auflösen', '', false));
+  } else if (auswahl!.typ === 'nest') {
+    setze(symbol('nest'), 'Zombie-Nest', `${fmt(Math.max(0, o.hp))} / ${fmt(o.max)}`, ['Nur Explosionen wirken: Luftschlag, Sprengung, Artillerie, Panzer, Granaten'], '');
   } else {
-    const u = o as EinheitBild, d = EINHEIT[u.art];
-    $('#auswahlTitel').textContent = d.name + (u.stufe > 1 ? ' · Stufe ' + u.stufe : '');
-    const teile: string[] = [];
-    if (u.art === 'barrikade') teile.push('Hält Zombies auf, Einwohner kommen durch');
-    else if (u.art === 'draht') teile.push('Bremst und verletzt Zombies, bremst auch Einwohner');
-    else if (u.art === 'minen') teile.push((u.minen || []).length / 2 + ' Minen scharf · treffen auch Einwohner');
-    else if (u.art === 'patrouille') teile.push((u.soldaten || []).length / 2 + ' Soldaten · Route antippen zum Ändern');
-    else if (d.tempo) teile.push(d.fliegt ? 'Einsatzort antippen' : 'Ziel antippen');
-    if (d.reichweite && u.art !== 'patrouille') teile.push('Reichweite ' + Math.round(u.rw) + ' m');
-    if (d.freund && u.art !== 'minen') teile.push('trifft auch Einwohner');
-    if (u.unterhalt) teile.push('Unterhalt ' + fmt(u.unterhalt) + ' €/Runde');
-    if (u.sp) teile.push(u.sp + (u.spExtras.length ? ' · ' + u.spExtras.join(' · ') : ''));
-    $('#auswahlInfo').textContent = teile.join(' · ');
-    $('#auswahlBalken').style.width = (100 * Math.max(0, u.hp) / u.max) + '%';
-    const upName = u.stufe === 1 ? 'Stufe 2: stärker' : u.stufe === 2 ? 'Stufe 3: ' + d.l3!.split(':')[0] : '';
-    $('#auswahlKnoepfe').innerHTML = (u.upPreis ? zeile('data-verbessern="1"', upName, fmt(u.upPreis) + ' €', snap.spiel.geld < u.upPreis) : '') +
-      zeile('data-verkaufen="1"', 'Verkaufen', '+' + fmt(u.wert) + ' €', false);
+    const u = o as EinheitBild, d = EINHEIT[u.art], infos: string[] = [];
+    if (u.art === 'minen') infos.push((u.minen || []).length / 2 + ' Minen scharf');
+    else if (u.art === 'patrouille') infos.push((u.soldaten || []).length / 2 + ' Soldaten');
+    if (d.tempo) infos.push(u.art === 'patrouille' ? 'Karte antippen: neue Route' : 'Karte antippen: Ziel');
+    if (d.reichweite && u.art !== 'patrouille') infos.push('Reichweite ' + Math.round(u.rw) + ' m');
+    if (d.freund) infos.push('Trifft auch Menschen');
+    if (u.unterhalt) infos.push('Unterhalt ' + fmt(u.unterhalt) + ' €');
+    if (u.sp) infos.push(u.sp, ...u.spExtras);
+    const up = u.stufe === 1 ? 'Verstärken' : u.stufe === 2 && d.l3 ? d.l3.split(':')[0] : '';
+    setze(symbol(u.art), d.name, d.l3 ? 'Stufe ' + u.stufe : '', infos,
+      (u.upPreis ? taste('data-verbessern="1"', up, fmt(u.upPreis) + ' €', snap.spiel.geld < u.upPreis) : '') + taste('data-verkaufen="1"', 'Verkaufen', '+' + fmt(u.wert) + ' €', false));
     if (u.stufe === 2 && d.l3) ($('#auswahlKnoepfe').firstElementChild as HTMLElement).title = d.l3;
   }
 }
 $('#auswahlKnoepfe').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!b || b.disabled || !auswahl) return;
-  const id = auswahl.id;
+  const id = auswahl.id; spiele(b.dataset.verkaufen || b.dataset.aufloesen ? 'zurueck' : 'bauen');
   if (b.dataset.verbessern) aktion({ a: 'verbessere', id });
   else if (b.dataset.verkaufen) { aktion({ a: 'verkaufe', id }); auswahl = null; }
   else if (b.dataset.aufloesen) { aktion({ a: 'aufloesen', id }); auswahl = null; }
   else if (b.dataset.up) aktion({ a: 'zone', id, up: b.dataset.up as 'tore' | 'wachen' | 'platz' });
   setTimeout(() => zeigeAuswahl(true), 80);
 });
+function setzeText(s: string, t: string): void { const e = $(s); if (e.textContent !== t) e.textContent = t; }
 function aktualisiereHUD(): void {
   if (!snap) return;
-  const sp = snap.spiel;
-  $('#kzRunde').textContent = String(sp.runde);
-  $('#kzEinw').textContent = fmt(sp.einwohner); $('#kzEinw').classList.toggle('warn', sp.einwohner < 400);
-  $('#kzZomb').textContent = fmt(sp.zombies);
-  $('#kzGeld').textContent = fmt(sp.geld) + ' €';
-  const rest = Math.max(0, WELLEN_DAUER - sp.wellenZeit);
-  $('#wellenZeit').textContent = `${(rest / 60) | 0}:${String((rest % 60) | 0).padStart(2, '0')}`;
-  const k = $<HTMLButtonElement>('#weiterKnopf'); k.disabled = !sp.weiterBereit; k.textContent = sp.weiterBereit ? 'Weiter →' : 'Karte lädt …';
+  const sp = snap.spiel, welle = sp.phase === 'welle', rest = Math.max(0, WELLEN_DAUER - sp.wellenZeit);
+  setzeText('#kopfPhase', welle ? 'Welle ' + sp.runde : 'Runde ' + sp.runde);
+  setzeText('#wellenZeit', welle ? `${(rest / 60) | 0}:${String((rest % 60) | 0).padStart(2, '0')}` : 'Aufbau');
+  $('#wellenBalken').style.transform = `scaleX(${welle ? rest / WELLEN_DAUER : 0})`;
+  setzeText('#kzEinw', fmt(sp.einwohner)); $('#kzEinw').classList.toggle('warn', sp.einwohner < 400);
+  setzeText('#kzZomb', fmt(sp.zombies)); setzeText('#kzGeld', fmt(sp.geld) + ' €');
+  const k = $<HTMLButtonElement>('#weiterKnopf'); k.disabled = !sp.weiterBereit; setzeText('#weiterKnopf', sp.weiterBereit ? 'Weiter' : 'Karte lädt');
+  const p = $('#pauseKnopf'), soll = sp.pause ? 'weiter' : 'pause';
+  if (p.dataset.bild !== soll) { p.dataset.bild = soll; p.innerHTML = symbol(soll); p.setAttribute('aria-label', sp.pause ? 'Weiter' : 'Pause'); }
+  document.body.classList.toggle('pausiert', sp.pause && welle);
+  for (const b of document.querySelectorAll<HTMLElement>('#tempo button')) b.setAttribute('aria-pressed', String(+b.dataset.tempo! === sp.tempo));
 }
 let toastUhr: number | undefined;
-function toast(t: string): void { const e = $('#toast'); e.textContent = t; e.classList.add('an'); clearTimeout(toastUhr); toastUhr = window.setTimeout(() => e.classList.remove('an'), 4000); }
+function toast(t: string): void { const e = $('#toast'); e.textContent = t; e.classList.add('an'); clearTimeout(toastUhr); toastUhr = window.setTimeout(() => e.classList.remove('an'), 3500); }
 
-$('#hauptKnopf').addEventListener('click', () => aktion({ a: 'welle' }));
-$('#tempoKnopf').addEventListener('click', () => { const t = (snap?.spiel.tempo || 1) >= 3 ? 1 : (snap?.spiel.tempo || 1) + 1; an({ t: 'tempo', tempo: t }); $('#tempoKnopf').textContent = t + '×'; });
-$('#pauseKnopf').addEventListener('click', () => { const p = !snap?.spiel.pause; an({ t: 'pause', pause: p }); $('#pauseKnopf').textContent = p ? 'Weiter' : 'Pause'; });
-$('#weiterKnopf').addEventListener('click', () => { if ($<HTMLButtonElement>('#weiterKnopf').disabled) return; $('#runde').classList.remove('an'); aktion({ a: 'weiter' }); });
-$('#nochmalKnopf').addEventListener('click', () => { $('#ende').classList.remove('an'); if (letzterVersuch) lade(...letzterVersuch); });
-$('#neuKnopf').addEventListener('click', () => { $('#ende').classList.remove('an'); zeigeStart(); });
+$('#hauptKnopf').addEventListener('click', () => { if (snap?.spiel.phase === 'planung') { werkzeugWeg(); aktion({ a: 'welle' }); } });
+$('#tempo').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b) { an({ t: 'tempo', tempo: +b.dataset.tempo! }); spiele('wahl'); } });
+$('#pauseKnopf').addEventListener('click', () => { spiele('wahl'); an({ t: 'pause', pause: !snap?.spiel.pause }); });
+$('#mitteKnopf').addEventListener('click', () => { spiele('wahl'); passeKameraAn(); });
+$('#weiterKnopf').addEventListener('click', () => { if ($<HTMLButtonElement>('#weiterKnopf').disabled) return; spiele('ok'); $('#runde').classList.remove('an'); aktion({ a: 'weiter' }); });
+$('#nochmalKnopf').addEventListener('click', () => { spiele('ok'); if (letzterVersuch) lade(...letzterVersuch); });
+$('#neuKnopf').addEventListener('click', () => { spiele('ok'); verlasse('stadt'); });
+
+/* ---------- Menü ---------- */
+let pauseVorher = false;
+function oeffnePause(): void {
+  if (!snap || !laeuft || menueOffen() || snap.spiel.phase === 'rundeEnde' || snap.spiel.phase === 'ende') return;
+  pauseVorher = snap.spiel.pause; an({ t: 'pause', pause: true }); zeigePause();
+}
+$('#menueKnopf').addEventListener('click', oeffnePause);
+starteMenue({
+  starte: lade, weiterspielen: () => an({ t: 'pause', pause: pauseVorher }),
+  neustart: () => { if (letzterVersuch) lade(...letzterVersuch); }, beenden: () => verlasse('menue'),
+});
+/** Zurück in den Vorspann; die Simulation steht dabei still. */
+function verlasse(ziel: 'menue' | 'stadt'): void {
+  an({ t: 'pause', pause: true }); laeuft = false; snap = null; document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an');
+  for (const s of ['#ende', '#runde', '#laden']) $(s).classList.remove('an');
+  zeigeTitel(ziel);
+}
 
 /* ---------- Eingabe ---------- */
 const cv = $<HTMLCanvasElement>('#welt'), ctx = cv.getContext('2d')!;
 setzeKontext(ctx);
 let DPR = 1;
 function groesse(): void { DPR = Math.min(2, devicePixelRatio || 1); ansicht.W = innerWidth; ansicht.H = innerHeight; cv.width = ansicht.W * DPR; cv.height = ansicht.H * DPR; }
-addEventListener('resize', groesse); groesse();
-function passeKameraAn(radius: number): void {
-  const lb = innerWidth > 760 ? 248 : 0, unten = innerWidth > 760 ? 0 : 140;
-  const w = ansicht.W - lb, h = ansicht.H - 72 - unten;
-  cam.z = Math.min(w, h) / (2 * radius * 1.04);
-  cam.x = (lb / 2) / cam.z; cam.y = -((72 - unten) / 2) / cam.z;
+addEventListener('resize', () => { const b = ansicht.W; groesse(); if (laeuft && b !== ansicht.W) passeKameraAn(); }); groesse();
+/** Zeigt das ganze Spielgebiet in der freien Fläche zwischen Kopf und Bauleiste. */
+function passeKameraAn(radius = snap?.spiel.radius || 500): void {
+  const k = $('#kopf').getBoundingClientRect(), t = $('#tafel').getBoundingClientRect(), y0 = k.bottom;
+  const x1 = breit.matches ? t.left : ansicht.W, y1 = breit.matches ? ansicht.H : t.top;
+  cam.z = Math.min(x1, y1 - y0) / (2 * radius * 1.06);
+  cam.x = (ansicht.W - x1) / 2 / cam.z; cam.y = (ansicht.H - y0 - y1) / 2 / cam.z;
 }
 const maus = { x: 0, y: 0, wx: 0, wy: 0, drin: false };
 const zeiger = new Map<number, { x: number; y: number }>();
@@ -222,11 +274,11 @@ function klick(x: number, y: number, X: number, Y: number): void {
   if (werkzeug) {
     const d = EINHEIT[werkzeug];
     if (d.linie) {
-      if (!bauStart) { bauStart = [x, y]; return; }
+      if (!bauStart) { bauStart = [x, y]; spiele('wahl'); hinweisStand(); return; }
       aktion({ a: 'linie', art: werkzeug, x1: bauStart[0], y1: bauStart[1], x2: x, y2: y });
       bauStart = null;
     } else aktion({ a: 'platziere', art: werkzeug, x, y });
-    if (werkzeug === 'safezone') werkzeug = null;
+    spiele('bauen'); if (werkzeug === 'safezone') werkzeugWeg(); hinweisStand();
     return;
   }
   const u = einheitBei(X, Y);
@@ -238,24 +290,25 @@ function klick(x: number, y: number, X: number, Y: number): void {
   else if (zn) auswahl = { typ: 'zone', id: zn.id };
   else if (ne) auswahl = { typ: 'nest', id: ne.id };
   else auswahl = null;
+  if (auswahl) spiele('wahl');
   zeigeAuswahl(true);
 }
 addEventListener('keydown', e => {
-  if (!snap || $('#start').classList.contains('an') || (e.target as HTMLElement).tagName === 'INPUT') return;
-  if (e.key === 'Escape') { werkzeug = null; auswahl = null; bauStart = null; baueListe(); zeigeAuswahl(true); }
+  if (menueTaste(e) || !snap || !laeuft || (e.target as HTMLElement).tagName === 'INPUT') return;
+  if (e.key === 'Escape') { if (!werkzeug && !auswahl) { oeffnePause(); return; } auswahl = null; werkzeugWeg(); zeigeAuswahl(true); }
   const k = e.key === '0' ? 10 : parseInt(e.key, 10); if (k >= 1 && k <= 10) waehleWerkzeug(ARTEN[k - 1]);
   if ((e.key === 'Delete' || e.key === 'Backspace') && auswahl && auswahl.typ === 'einheit') { aktion({ a: 'verkaufe', id: auswahl.id }); auswahl = null; zeigeAuswahl(true); }
   if ((e.key === 'u' || e.key === 'U') && auswahl && auswahl.typ === 'einheit') aktion({ a: 'verbessere', id: auswahl.id });
-  if (e.key === ' ') { e.preventDefault(); if (snap.spiel.phase === 'planung') aktion({ a: 'welle' }); else if (snap.spiel.phase === 'welle') $('#pauseKnopf').click(); }
-  if (e.key === 'Enter' && $('#runde').classList.contains('an')) $('#weiterKnopf').click();
+  if (e.key === ' ') { e.preventDefault(); if (snap.spiel.phase === 'planung') $('#hauptKnopf').click(); else if (snap.spiel.phase === 'welle') $('#pauseKnopf').click(); }
+  if (e.key === 'Enter' && $('#runde').classList.contains('an') && document.activeElement !== $('#weiterKnopf')) $('#weiterKnopf').click();
 });
 
 /* ---------- Hauptschleife ---------- */
 let letzte = performance.now(), hudUhr = 0, listeSig = '', letztePruefung = '';
 function schleife(t: number): void {
   const dt = Math.min(0.1, (t - letzte) / 1000); letzte = t;
-  if ($('#start').classList.contains('an')) startBild.zeichne(dt);
-  else {
+  if (imVorspann() || $('#laden').classList.contains('an')) titelstadt.zeichne(dt);
+  if (!imVorspann()) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.fillStyle = '#09090a'; ctx.fillRect(0, 0, ansicht.W, ansicht.H);
     if (snap && laeuft) {
@@ -273,53 +326,51 @@ function schleife(t: number): void {
   hudUhr -= dt;
   if (hudUhr <= 0 && snap) {
     hudUhr = 0.25; aktualisiereHUD(); zeigeAuswahl();
-    const sig = ARTEN.map(verfuegbar).join() + snap.spiel.safezoneFrei + werkzeug;
+    const sig = ARTEN.map(verfuegbar).join() + snap.spiel.safezoneFrei + werkzeug + gruppe;
     if (sig !== listeSig) { listeSig = sig; baueListe(); }
   }
   requestAnimationFrame(schleife);
 }
 requestAnimationFrame(schleife);
 
-/* ---------- Start und Laden ---------- */
-let gewaehlt: Ort | null = ORTE[0];
-$('#vorschlaege').innerHTML = ORTE.map((o, k) => `<button data-k="${k}" class="${k === 0 ? 'aktiv' : ''}">${o.name}</button>`).join('');
-$<HTMLInputElement>('#ortEingabe').value = ORTE[0].name;
-$('#vorschlaege').addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!b) return;
-  gewaehlt = ORTE[+b.dataset.k!]; $<HTMLInputElement>('#ortEingabe').value = gewaehlt.name;
-  document.querySelectorAll('#vorschlaege button').forEach(x => x.classList.toggle('aktiv', x === b));
-});
-$('#ortEingabe').addEventListener('input', () => { gewaehlt = null; document.querySelectorAll('#vorschlaege button').forEach(x => x.classList.remove('aktiv')); });
-$('#ortEingabe').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter') $('#startKnopf').click(); });
-$('#startKnopf').addEventListener('click', () => lade($<HTMLInputElement>('#ortEingabe').value.trim(), gewaehlt));
-$('#nochmalLaden').addEventListener('click', () => { if (letzterVersuch) lade(...letzterVersuch); });
-$('#ersatzLaden').addEventListener('click', () => lade('Ersatzstadt', ORTE[ORTE.length - 1]));
-$('#zurueckStart').addEventListener('click', () => { $('#laden').classList.remove('an'); zeigeStart(); });
+/* ---------- Laden ---------- */
+const TIPPS = ['Zombies kommen nur über Brücken ans andere Ufer. Brücken lassen sich sprengen.', 'Drei Stellungen nah beieinander bilden einen Stützpunkt und werden stärker.', 'Tankstellen explodieren und reißen alles in der Nähe mit.',
+  'Wer noch vor der nächsten Welle verkauft, bekommt den vollen Preis zurück.', 'Eine Feuerwehr in der Nähe hält Brände klein.', 'Steht das Rathaus noch, gibt es nach jeder Runde mehr Geld.', 'Auch in der Pause kannst du bauen.'];
+let tipp = Math.floor(Math.random() * TIPPS.length), tippUhr = 0;
+function naechsterTipp(): void { tipp = (tipp + 1) % TIPPS.length; $('#ladenTipp').textContent = TIPPS[tipp]; }
+$('#nochmalLaden').addEventListener('click', () => { spiele('ok'); if (letzterVersuch) lade(...letzterVersuch); });
+$('#ersatzLaden').addEventListener('click', () => { spiele('ok'); lade('Ersatzstadt', ORTE[ORTE.length - 1]); });
+$('#zurueckStart').addEventListener('click', () => { clearInterval(tippUhr); verlasse('stadt'); });
 
-function zeigeStart(): void { $('#start').classList.add('an'); startBild.an = true; laeuft = false; }
-function ladeStand(text: string, anteil: number): void { $('#ladenText').textContent = text; $('#ladenBalken').style.width = (anteil * 100) + '%'; }
+function ladeStand(text: string, anteil: number): void { $('#ladenText').textContent = text; $('#ladenBalken').style.transform = `scaleX(${anteil})`; }
 let ladeStartZeit = 0;
 function lade(text: string, ort: Ort | null): void {
   if (!text && !ort) return;
   letzterVersuch = [text, ort];
-  laeuft = false; snap = null; auswahl = null; werkzeug = null; bauStart = null;
-  karteLeeren();
-  $('#start').classList.remove('an'); startBild.an = false; $('#ladenFehler').hidden = true;
-  $('#laden').classList.add('an'); $('#ladenOrt').textContent = (ort && ort.name) || text;
-  ladeStand('Suche Stadt', 0.03);
+  laeuft = false; snap = null; auswahl = null; werkzeug = null; bauStart = null; gruppe = 0; besterNeu = false; vorWelle = 0;
+  karteLeeren(); document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an');
+  $('#ende').classList.remove('an'); $('#runde').classList.remove('an'); $('#ladenFehler').hidden = true;
+  const fest = !!ort && ort.lat != null;                  // nur feste Städte gibt es in 3D
+  $('#laden').classList.toggle('ohne-bild', !fest); $('#laden').classList.add('an');
+  $('#ladenOrt').textContent = (ort && ort.name) || text;
+  if (fest) { void titelstadt.zeige(ort!).then(() => titelstadt.stuerze(true)); $('#vorspann').classList.add('an'); }
+  schliesseAlles(); if (fest) $('#vorspann').classList.add('an', 'laedt');
+  setzeMusik(true); ladeStand('Suche Stadt', 0.03); naechsterTipp(); clearInterval(tippUhr); tippUhr = window.setInterval(naechsterTipp, 5000);
   ladeStartZeit = performance.now();
   an({ t: 'lade', text, ort });
 }
 async function bereit(einwohner: number): Promise<void> {
-  ladeStand('Bereit · ' + fmt(einwohner) + ' Einwohner im ersten Gebiet', 1);
-  passeKameraAn(500);
-  laeuft = true;
-  await new Promise(r => setTimeout(r, Math.max(500, 1100 - (performance.now() - ladeStartZeit))));
-  const l = $('#laden');
-  const anim = l.animate([{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(0 0 100% 0)' }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500, easing: 'cubic-bezier(.7,0,.3,1)' });
-  anim.onfinish = () => l.classList.remove('an');
-  $('#kopfOrt').textContent = letzterVersuch?.[1]?.name || letzterVersuch?.[0] || '';
+  const versuch = letzterVersuch; an({ t: 'pause', pause: false });
+  ladeStand(fmt(einwohner) + ' Einwohner', 1);
+  await new Promise(r => setTimeout(r, Math.max(500, 2300 - (performance.now() - ladeStartZeit))));
+  if (versuch !== letzterVersuch || !$('#laden').classList.contains('an')) return;      // inzwischen anders entschieden
+  clearInterval(tippUhr); document.body.classList.add('spielt'); laeuft = true;
+  baueListe(); aktualisiereHUD(); hinweisStand(); passeKameraAn(); setzeMusik(false);
+  const dauer = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700;
+  const weg = (e: HTMLElement) => { e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dauer, easing: 'ease-out' }).onfinish = () => { e.classList.remove('an', 'laedt'); titelstadt.stuerze(false); }; };
+  weg($('#laden')); weg($('#vorspann'));
 }
+zeigeTitel();
 
 /* Für Tests im Browser */
 (window as any).SZ = { get snap() { return snap; }, an, aktion, cam, get auswahl() { return auswahl; } };

@@ -3,6 +3,7 @@ import { EINHEIT, R_MAX, RK, SPEZIAL, ZONE_R, ZTYP } from '../balance.js';
 import type { Linie } from '../geometrie.js';
 import type { EinheitBild, Schnappschuss } from '../protokoll.js';
 import { F, K, holeBild } from './karte.js';
+import { maleSymbol } from '../oberflaeche/symbole.js';
 
 export const cam = { x: 0, y: 0, z: 1 };
 export const ansicht = { W: 0, H: 0 };
@@ -19,8 +20,27 @@ export function setzeKontext(c: CanvasRenderingContext2D): void { ctx = c; }
 function pfadS(pts: Linie): void { ctx.moveTo(sx(pts[0][0]), sy(pts[0][1])); for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1])); ctx.closePath(); }
 function linieS(pts: Linie): void { ctx.moveTo(sx(pts[0][0]), sy(pts[0][1])); for (let i = 1; i < pts.length; i++) ctx.lineTo(sx(pts[i][0]), sy(pts[i][1])); }
 
+/** Namen und Zahlen auf der Karte. Sie kommen zuletzt und weichen einander aus; wer keinen Platz findet, entfällt. */
+interface Schild { x: number; y: number; r: number; text: string; rot?: boolean; rang: number; anteil?: number; }
+let schilder: Schild[] = [];
+function maleSchilder(): void {
+  const belegt: number[][] = [];
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (const s of schilder.sort((a, b) => b.rang - a.rang)) {
+    ctx.font = '600 11px Inter, sans-serif';
+    const b = ctx.measureText(s.text).width + 14, h = s.anteil == null ? 20 : 23;
+    const orte = [[s.x - b / 2, s.y - s.r - h - 5], [s.x - b / 2, s.y + s.r + 6], [s.x + s.r + 7, s.y - h / 2], [s.x - s.r - b - 7, s.y - h / 2]];
+    const o = orte.find(([x, y]) => x > 2 && x + b < ansicht.W - 2 && !belegt.some(q => x < q[0] + q[2] + 3 && x + b + 3 > q[0] && y < q[1] + q[3] + 3 && y + h + 3 > q[1]));
+    if (!o) continue;
+    const [x, y] = [Math.round(o[0]), Math.round(o[1])]; belegt.push([x, y, b, h]);
+    ctx.fillStyle = s.rot ? F.akzent : 'rgba(11,11,13,.92)'; ctx.fillRect(x, y, b, h);
+    ctx.fillStyle = s.rot ? '#fff' : '#ebe9e4'; ctx.fillText(s.text, x + 7, y + 10.5);
+    if (s.anteil != null) { ctx.fillStyle = 'rgba(235,233,228,.25)'; ctx.fillRect(x, y + h - 3, b, 3); ctx.fillStyle = s.rot ? '#fff' : '#ebe9e4'; ctx.fillRect(x, y + h - 3, b * Math.max(0, Math.min(1, s.anteil)), 3); }
+  }
+}
+
 export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: number; y: number; drin: boolean }, vorschau: Vorschau | null): void {
-  const { W, H } = ansicht, z = cam.z, sp = s.spiel, hoch = z > 0.55;
+  const { W, H } = ansicht, z = cam.z, sp = s.spiel, hoch = z > 0.55; schilder = [];
   // Kartenkacheln
   const i0 = Math.floor(wx(0) / RK), i1 = Math.floor(wx(W) / RK), j0 = Math.floor(wy(0) / RK), j1 = Math.floor(wy(H) / RK);
   const budget = { n: hoch ? 3 : 8 }, rMax = sp.radius + RK;
@@ -55,12 +75,11 @@ export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: nu
   ctx.font = `600 ${Math.max(9, Math.min(13, 7 * z))}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const h of K.haeuser) {
     if (!h || !h.typ || !h.steht || Math.hypot(h.cx, h.cy) > sp.radius) continue;
-    const X = sx(h.cx), Y = sy(h.cy), q = Math.max(14, Math.min(22, 9 * z));
+    const X = sx(h.cx), Y = sy(h.cy), q = Math.max(16, Math.min(28, 11 * z));
     if (X < -20 || Y < -20 || X > W + 20 || Y > H + 20) continue;
-    ctx.fillStyle = '#09090a'; ctx.fillRect(X - q / 2, Y - q / 2, q, q);
-    ctx.strokeStyle = '#ebe9e4'; ctx.lineWidth = 1; ctx.strokeRect(X - q / 2 + 0.5, Y - q / 2 + 0.5, q - 1, q - 1);
-    ctx.fillStyle = '#ebe9e4'; ctx.fillText(SPEZIAL[h.typ].b, X, Y + 0.5);
-    ctx.fillStyle = F.akzent; ctx.fillRect(X + q / 2 - 4, Y - q / 2, 4, 4);
+    ctx.fillStyle = 'rgba(9,9,10,.85)'; ctx.beginPath(); ctx.arc(X, Y, q * 0.72, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ebe9e4'; maleSymbol(ctx, h.typ, X, Y, q);
+    if (z > 1.6) schilder.push({ x: X, y: Y, r: q * 0.72, text: SPEZIAL[h.typ].name, rang: 0 });
   }
   // Nester
   for (const n of s.nester) {
@@ -69,8 +88,7 @@ export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: nu
     ctx.fillStyle = '#0f2a12'; ctx.fill(); ctx.strokeStyle = '#3fdc4a'; ctx.lineWidth = 2; ctx.stroke();
     ctx.strokeStyle = auswahl && auswahl.typ === 'nest' && auswahl.id === n.id ? F.akzent : 'rgba(63,220,74,.35)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(X, Y, R * 1.9 * puls, 0, 7); ctx.stroke();
-    const bw = Math.max(28, R * 2); ctx.fillStyle = '#222226'; ctx.fillRect(X - bw / 2, Y + R * 1.5 + 4, bw, 2); ctx.fillStyle = F.akzent; ctx.fillRect(X - bw / 2, Y + R * 1.5 + 4, bw * Math.max(0, n.hp) / n.max, 2);
-    ctx.font = '600 10px Inter, sans-serif'; ctx.fillStyle = '#3fdc4a'; ctx.fillText('NEST', X, Y - R * 1.5 - 6);
+    schilder.push({ x: X, y: Y, r: R * 1.9, text: 'Nest', rang: 3, anteil: n.hp / n.max });
   }
   // Safezones
   for (const q of s.zonen) {
@@ -83,11 +101,7 @@ export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: nu
     const g = Math.max(4, 5 * z);
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; ctx.fillRect(X + Math.cos(a) * R - g / 2, Y + Math.sin(a) * R - g / 2, g, g); }
     if (auswahl && auswahl.typ === 'zone' && auswahl.id === q.id) { ctx.strokeStyle = F.akzent; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X, Y, R + 6, 0, 7); ctx.stroke(); }
-    ctx.fillStyle = '#ebe9e4'; ctx.font = `500 ${Math.max(11, Math.min(14, 5 * z))}px Inter, sans-serif`;
-    ctx.fillText(q.anzahl.toLocaleString('de-DE'), X, Y);
-    const bw = Math.max(24, R * 1.4);
-    ctx.fillStyle = '#222226'; ctx.fillRect(X - bw / 2, Y + R + 6, bw, 2);
-    ctx.fillStyle = F.akzent; ctx.fillRect(X - bw / 2, Y + R + 6, bw * q.hp / q.max, 2);
+    schilder.push({ x: X, y: Y, r: R + 4, text: q.gebrochen ? 'Durchbruch · ' + q.anzahl.toLocaleString('de-DE') : q.anzahl.toLocaleString('de-DE'), rot: q.gebrochen, rang: 4, anteil: q.hp / q.max });
   }
   // Einwohner und Zombies
   const pb = z < 0.35 ? 1.2 : Math.max(1.6, 1.6 * z);
@@ -109,10 +123,7 @@ export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: nu
     const X = sx(q.cx), Y = sy(q.cy), R = q.r * z;
     ctx.strokeStyle = 'rgba(235,233,228,.4)'; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
     ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-    const lx = X - R * 0.7, ly = Y - R * 0.72 - 8;
-    ctx.fillStyle = F.akzent; ctx.fillRect(lx, ly - 4, 6, 6);
-    ctx.font = '600 10px Inter, sans-serif'; ctx.fillStyle = '#ebe9e4';
-    ctx.fillText(q.name.toUpperCase() + '  +' + Math.round(q.schaden * 100) + ' %', lx + 12, ly + 1);
+    schilder.push({ x: X, y: Y, r: R, text: q.name + ' +' + Math.round(q.schaden * 100) + ' %', rang: 2 });
   }
   ctx.textAlign = 'center';
   for (const u of s.einheiten) zeichneEinheit(u, z, sp.uhr, !!auswahl && auswahl.typ === 'einheit' && auswahl.id === u.id, maus);
@@ -135,9 +146,11 @@ export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: nu
     }
   }
   // Nebel außerhalb des Spielgebiets
-  ctx.fillStyle = 'rgba(9,9,10,.86)';
+  ctx.fillStyle = 'rgba(7,7,9,.8)';
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(sx(0), sy(0), sp.radius * z, 0, Math.PI * 2, true); ctx.fill();
-  ctx.strokeStyle = '#34343a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(sx(0), sy(0), sp.radius * z, 0, 7); ctx.stroke();
+  // Rand der Sperrzone: dieselbe rote Linie wie im Titelbild
+  for (const [b, a] of [[14, 0.06], [6, 0.12], [1.5, 0.9]]) { ctx.strokeStyle = `rgba(232,37,59,${a})`; ctx.lineWidth = b; ctx.beginPath(); ctx.arc(sx(0), sy(0), sp.radius * z, 0, 7); ctx.stroke(); }
+  maleSchilder();
   // Vorschau beim Platzieren
   if (vorschau && maus.drin) {
     const v = vorschau;
@@ -215,6 +228,12 @@ function zeichneEinheit(u: EinheitBild, z: number, uhr: number, sel: boolean, ma
   if (u.art === 'flammenwerfer' && u.feuert) {
     ctx.fillStyle = `rgba(255,${(110 + zufall() * 60) | 0},40,.28)`;
     ctx.beginPath(); ctx.moveTo(X, Y); ctx.arc(X, Y, u.rw * z, u.zr - 0.45, u.zr + 0.45); ctx.closePath(); ctx.fill();
+  }
+  // Aus der Ferne: kleine, klar getrennte Marken statt übereinanderliegender Zeichnungen
+  if (z < 0.85 && u.art !== 'schiff') {
+    const q = sel ? 4.5 : 3.5; ctx.fillStyle = '#09090a'; ctx.fillRect(X - q - 1, Y - q - 1, 2 * q + 2, 2 * q + 2); ctx.fillStyle = sel ? F.akzent : d.tempo ? '#ffb3ba' : '#ebe9e4'; ctx.fillRect(X - q, Y - q, 2 * q, 2 * q);
+    if (!sel) { ctx.fillStyle = F.akzent; ctx.fillRect(X - 1.2, Y - 1.2, 2.4, 2.4); }
+    hpBalken(X, Y + 7, u); return;
   }
   ctx.save(); ctx.translate(X, Y);
   const m = (v: number) => Math.max(v * z, v * 0.9);
