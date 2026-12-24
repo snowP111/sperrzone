@@ -17,7 +17,7 @@ self.onmessage = async (e: MessageEvent<AnWorker>) => {
   if (m.t === 'lade') {
     const nr = ++ladeNr;
     try {
-      await ladeUndStarte(m.text, m.ort, (text, anteil) => { ausgangSenden(); if (nr === ladeNr) post({ t: 'laden', text, anteil }); });
+      await ladeUndStarte(m.text, m.ort, (text, anteil) => { ausgangSenden(); if (nr === ladeNr) post({ t: 'laden', text, anteil }); }, m.schwierigkeit);
       if (nr !== ladeNr) return;
       ausgangSenden();
       post({ t: 'bereit', name: Z.stadt!.name, einwohner: Math.round(Z.buerger.length * Z.stadt!.faktor) });

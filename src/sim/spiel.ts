@@ -1,6 +1,6 @@
 /* Spiellogik: Einwohner, Zombies, Einheiten, Runden, Zerstörung, Nester. */
 import * as B from '../balance.js';
-import { Art, CELL, EINHEIT, GW, MUT_GEWICHT, R_MAX, R_STEP, SPEZIAL, SP_STUFEN, ZTYP } from '../balance.js';
+import { Art, CELL, EINHEIT, GW, MUT_GEWICHT, R_MAX, R_STEP, Schwierigkeit, SPEZIAL, SP_STUFEN, ZTYP } from '../balance.js';
 import { abstandSegment, bbox, fuelleLinie, teilLinie, zellMitte, zelle } from '../geometrie.js';
 import type { Aktion } from '../protokoll.js';
 import { feldArbeit, felder, ffRichtung, neuBerechnen, neueFelder, zoneOffen } from './wegfeld.js';
@@ -15,10 +15,11 @@ const S = () => Z.spiel!;
 const ST = () => Z.stadt!;
 
 /* ---------------- Start ---------------- */
-export function neuesSpiel(): void {
-  Z.spiel = { phase: 'planung', runde: 1, radius: B.R_START, geld: B.START_GELD, wellenZeit: 0, tempo: 1, pause: false, takt: 0,
-    safezoneFrei: 1, tote: 0, besiegt: 0, maxEinw: 0, rundeStartEinw: 0, warteschlange: [], gesehen: {}, uhr: 0, zonenNr: 0, zaeh: 1,
-    naechsterRadius: B.R_START };
+export function neuesSpiel(schwierigkeit: Schwierigkeit = 'normal'): void {
+  const stufe = B.SCHWIERIGKEIT[schwierigkeit];
+  Z.spiel = { phase: 'planung', runde: 1, radius: B.R_START, geld: stufe.startGeld, wellenZeit: 0, tempo: 1, pause: false, takt: 0,
+    safezoneFrei: 1, tote: 0, besiegt: 0, maxEinw: 0, rundeStartEinw: 0, warteschlange: [], gesehen: {}, uhr: 0, zonenNr: 0, zaeh: stufe.zaeh,
+    naechsterRadius: B.R_START, schwierigkeit };
   Z.buerger = []; Z.zombies = []; Z.einheiten = []; Z.zonen = []; Z.feuer = []; Z.effekte = []; Z.wuerfe = []; Z.faelle = [];
   Z.nester = []; Z.brennend = []; Z.stuetzpunkte = []; Z.meldungen = [];
   bauVon.fill(0); bauArt.fill(0); Z.bauNachId.clear();
@@ -722,8 +723,9 @@ function starteWelle(): void {
   const sp = S();
   if (sp.phase !== 'planung') return;
   const n = sp.runde;
-  sp.zaeh = 1 + B.ZOMBIE_ZAEH_PRO_RUNDE * (n - 1);
-  const anzahl = Math.round(B.wellenGroesse(n) * B.bevoelkerungsFaktor(einwohner()));
+  const stufe = B.SCHWIERIGKEIT[sp.schwierigkeit];
+  sp.zaeh = stufe.zaeh * (1 + B.ZOMBIE_ZAEH_PRO_RUNDE * (n - 1));
+  const anzahl = Math.round(B.wellenGroesse(n) * B.bevoelkerungsFaktor(einwohner()) * stufe.menge);
   const q: typeof sp.warteschlange = []; let t = 0;
   while (q.length < anzahl) {
     const p = randPunkt(); if (!p) break;
@@ -804,7 +806,7 @@ function atomschlag(): void {
   sp.phase = 'ende';
   Z.effekte.push({ art: 'atom', x: 0, y: 0, t: 0, dauer: 3.2 });
   const fmt = (v: number) => Math.round(v).toLocaleString('de-DE');
-  const reihen: [string, string][] = [['Stadt', ST().name], ['Runden überstanden', String(sp.runde - 1)], ['Höchste Einwohnerzahl', fmt(sp.maxEinw)], ['Zombies besiegt', fmt(sp.besiegt)]];
+  const reihen: [string, string][] = [['Stadt', ST().name], ['Schwierigkeit', B.SCHWIERIGKEIT[sp.schwierigkeit].name], ['Runden überstanden', String(sp.runde - 1)], ['Höchste Einwohnerzahl', fmt(sp.maxEinw)], ['Zombies besiegt', fmt(sp.besiegt)]];
   setTimeout(() => { Z.buerger = []; for (const z of Z.zonen) z.anzahl = 0; sende({ t: 'ende', reihen }); }, 3000);
 }
 

@@ -1,8 +1,9 @@
 /* Oberfläche im Spiel: Eingabe, Kopf, Bauleiste, Auswahl, Laden, Ergebnis. Menüs: oberflaeche/menue.ts.
    Die Simulation läuft im Worker. */
-import { ARTEN, Art, EINHEIT, ORTE, Ort, WELLEN_DAUER, ZONE_AUSBAU } from './balance.js';
+import { ARTEN, Art, EINHEIT, ORTE, Ort, SCHWIERIGKEIT, Schwierigkeit, WELLEN_DAUER, ZONE_AUSBAU } from './balance.js';
 import { titelstadt } from './darstellung/titelstadt.js';
-import { imVorspann, menueOffen, menueTaste, merkeBestwert, schliesseAlles, starteMenue, zeigePause, zeigeTitel } from './oberflaeche/menue.js';
+import { imVorspann, menueOffen, menueTaste, schliesseAlles, starteMenue, zeigePause, zeigeTitel } from './oberflaeche/menue.js';
+import { merkeBestwert } from './oberflaeche/bestwerte.js';
 import { KURZ, symbol } from './oberflaeche/symbole.js';
 import { setzeMusik, spiele } from './oberflaeche/ton.js';
 import { abstandSegment } from './geometrie.js';
@@ -21,7 +22,7 @@ const aktion = (a: Aktion) => an({ t: 'aktion', aktion: a });
 
 let snap: Schnappschuss | null = null;
 let werkzeug: Art | null = null, auswahl: Auswahl | null = null, bauStart: [number, number] | null = null;
-let pruefung = { ok: false, haus: -1, bruecke: -1 }, laeuft = false, letzterVersuch: [string, Ort | null] | null = null;
+let pruefung = { ok: false, haus: -1, bruecke: -1 }, laeuft = false, letzterVersuch: [string, Ort | null, Schwierigkeit] | null = null;
 
 worker.onmessage = (e: MessageEvent<VomWorker>) => {
   const m = e.data;
@@ -39,7 +40,7 @@ worker.onmessage = (e: MessageEvent<VomWorker>) => {
       $('#rundeTitel').textContent = m.titel; $('#rundeGeld').textContent = m.betrag;
       const anteil = vorWelle > 0 && snap ? snap.spiel.einwohner / vorWelle : 1;      // Rang nur für die Ehre: Anteil der Überlebenden
       $('#rundeRang').textContent = anteil >= 0.98 ? 'S' : anteil >= 0.92 ? 'A' : anteil >= 0.8 ? 'B' : anteil >= 0.6 ? 'C' : 'D';
-      reihen('#rundeReihen', m.reihen); if (merkeBestwert(stadtName(), snap?.spiel.runde || 0)) besterNeu = true;
+      reihen('#rundeReihen', m.reihen); if (snap && merkeBestwert(stadtName(), snap.spiel.schwierigkeit, snap.spiel.runde)) besterNeu = true;
       $('#runde').classList.add('an'); spiele('sieg'); $('#weiterKnopf').focus({ preventScroll: true });
       break;
     }
@@ -175,6 +176,7 @@ function aktualisiereHUD(): void {
   if (!snap) return;
   const sp = snap.spiel, welle = sp.phase === 'welle', rest = Math.max(0, WELLEN_DAUER - sp.wellenZeit);
   setzeText('#kopfPhase', welle ? 'Welle ' + sp.runde : 'Runde ' + sp.runde);
+  setzeText('#kopfStufe', SCHWIERIGKEIT[sp.schwierigkeit].name);
   setzeText('#wellenZeit', welle ? `${(rest / 60) | 0}:${String((rest % 60) | 0).padStart(2, '0')}` : 'Aufbau');
   $('#wellenBalken').style.transform = `scaleX(${welle ? rest / WELLEN_DAUER : 0})`;
   setzeText('#kzEinw', fmt(sp.einwohner)); $('#kzEinw').classList.toggle('warn', sp.einwohner < 400);
@@ -339,14 +341,14 @@ const TIPPS = ['Zombies kommen nur über Brücken ans andere Ufer. Brücken lass
 let tipp = Math.floor(Math.random() * TIPPS.length), tippUhr = 0;
 function naechsterTipp(): void { tipp = (tipp + 1) % TIPPS.length; $('#ladenTipp').textContent = TIPPS[tipp]; }
 $('#nochmalLaden').addEventListener('click', () => { spiele('ok'); if (letzterVersuch) lade(...letzterVersuch); });
-$('#ersatzLaden').addEventListener('click', () => { spiele('ok'); lade('Ersatzstadt', ORTE[ORTE.length - 1]); });
+$('#ersatzLaden').addEventListener('click', () => { spiele('ok'); lade('Ersatzstadt', ORTE[ORTE.length - 1], letzterVersuch?.[2] || 'normal'); });
 $('#zurueckStart').addEventListener('click', () => { clearInterval(tippUhr); verlasse('stadt'); });
 
 function ladeStand(text: string, anteil: number): void { $('#ladenText').textContent = text; $('#ladenBalken').style.transform = `scaleX(${anteil})`; }
 let ladeStartZeit = 0;
-function lade(text: string, ort: Ort | null): void {
+function lade(text: string, ort: Ort | null, schwierigkeit: Schwierigkeit): void {
   if (!text && !ort) return;
-  letzterVersuch = [text, ort];
+  letzterVersuch = [text, ort, schwierigkeit];
   laeuft = false; snap = null; auswahl = null; werkzeug = null; bauStart = null; gruppe = 0; besterNeu = false; vorWelle = 0;
   karteLeeren(); document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an');
   $('#ende').classList.remove('an'); $('#runde').classList.remove('an'); $('#ladenFehler').hidden = true;
@@ -357,7 +359,7 @@ function lade(text: string, ort: Ort | null): void {
   schliesseAlles(); if (fest) $('#vorspann').classList.add('an', 'laedt');
   setzeMusik(true); ladeStand('Suche Stadt', 0.03); naechsterTipp(); clearInterval(tippUhr); tippUhr = window.setInterval(naechsterTipp, 5000);
   ladeStartZeit = performance.now();
-  an({ t: 'lade', text, ort });
+  an({ t: 'lade', text, ort, schwierigkeit });
 }
 async function bereit(einwohner: number): Promise<void> {
   const versuch = letzterVersuch; an({ t: 'pause', pause: false });

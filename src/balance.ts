@@ -43,6 +43,15 @@ export function bevoelkerungsFaktor(einwohner: number): number {
 }
 export const ZOMBIE_ZAEH_PRO_RUNDE = 0.06;
 
+/** Schwierigkeit: Faktoren auf Wellengröße und Zombie-Leben, dazu das Startgeld */
+export type Schwierigkeit = 'normal' | 'schwer' | 'albtraum';
+export const SCHWIERIGKEIT: Record<Schwierigkeit, { name: string; menge: number; zaeh: number; startGeld: number }> = {
+  normal:   { name: 'Normal',   menge: 1,    zaeh: 1,   startGeld: START_GELD },
+  schwer:   { name: 'Schwer',   menge: 1.35, zaeh: 1.3, startGeld: 8000 },
+  albtraum: { name: 'Albtraum', menge: 1.75, zaeh: 1.7, startGeld: 6000 },
+};
+export const SCHWIERIGKEITEN = Object.keys(SCHWIERIGKEIT) as Schwierigkeit[];
+
 export interface ZombieTyp { name: string; farbe: string; hp: number; tempo: number; gr: number; }
 export const ZTYP: ZombieTyp[] = [
   { name: 'Zombie',   farbe: '#3fdc4a', hp: 30,  tempo: 1,    gr: 1 },

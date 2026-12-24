@@ -1,5 +1,5 @@
 /* Gemeinsamer Zustand der Simulation (nur im Worker bzw. in Tests). */
-import { Art, GN, HC, R_MAX, SpezialTyp } from '../balance.js';
+import { Art, GN, HC, R_MAX, Schwierigkeit, SpezialTyp } from '../balance.js';
 import type { Linie } from '../geometrie.js';
 import type { Poi } from '../kartendaten.js';
 import type { VomWorker } from '../protokoll.js';
@@ -39,6 +39,7 @@ export interface Spiel {
   tempo: number; pause: boolean; takt: number; safezoneFrei: number; tote: number; besiegt: number; maxEinw: number;
   rundeStartEinw: number; warteschlange: { t: number; x: number; y: number; mut: boolean }[]; gesehen: Record<number, number>;
   uhr: number; zonenNr: number; zaeh: number; naechsterRadius: number;
+  schwierigkeit: Schwierigkeit;
 }
 
 /** Rasterdaten (Weltgröße fest) */

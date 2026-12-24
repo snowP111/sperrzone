@@ -1,7 +1,7 @@
 /* Steuerung der Simulation: Stadt laden, Takt, Schnappschuss für die Oberfläche.
    Wird vom Worker und von den Tests benutzt (kein DOM). */
 import * as B from '../balance.js';
-import { EINHEIT, Ort, R_START, R_STEP } from '../balance.js';
+import { EINHEIT, Ort, R_START, R_STEP, Schwierigkeit } from '../balance.js';
 import { sucheOrt } from '../kartendaten.js';
 import type { EinheitBild, Schnappschuss } from '../protokoll.js';
 import { einwohner, hatWasser, maxHp, neuesSpiel, reichweite, schritt, spText, unterhalt, upgradePreis, verkaufswert, weiterBereit } from './spiel.js';
@@ -11,7 +11,7 @@ import { Z } from './zustand.js';
 const warte = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** Lädt eine Stadt bis zum ersten Spielgebiet und startet das Spiel. Wirft bei Fehlern. */
-export async function ladeUndStarte(text: string, ort: Ort | null, fortschritt: (text: string, anteil: number) => void): Promise<void> {
+export async function ladeUndStarte(text: string, ort: Ort | null, fortschritt: (text: string, anteil: number) => void, schwierigkeit: Schwierigkeit = 'normal'): Promise<void> {
   Z.spiel = null;
   if (ort && ort.ersatz) neueStadt('Ersatzstadt', 0, 0, true);
   else {
@@ -29,7 +29,7 @@ export async function ladeUndStarte(text: string, ort: Ort | null, fortschritt: 
   if (Z.stadt!.haeuser.length < 50) throw new Error('Hier gibt es kaum Häuser');
   bestimmeFaktor();
   waehleRathaus();
-  neuesSpiel();
+  neuesSpiel(schwierigkeit);
 }
 
 /** Schnappschuss für die Oberfläche; Zahlenlisten als Float32Array (übertragbar). */
@@ -51,7 +51,7 @@ export function schnappschuss(): Schnappschuss {
   return {
     spiel: { phase: sp.phase, runde: sp.runde, radius: sp.radius, geld: sp.geld, wellenZeit: sp.wellenZeit, tempo: sp.tempo, pause: sp.pause,
       safezoneFrei: sp.safezoneFrei, einwohner: einwohner(), zombies: Z.zombies.length + (sp.phase === 'welle' ? sp.warteschlange.length : 0),
-      faktor: st.faktor, uhr: sp.uhr, hatWasser: hatWasser(), weiterBereit: weiterBereit() },
+      faktor: st.faktor, uhr: sp.uhr, hatWasser: hatWasser(), weiterBereit: weiterBereit(), schwierigkeit: sp.schwierigkeit },
     buerger: b, zombies: z, einheiten,
     zonen: Z.zonen.map(s => ({ id: s.id, nr: s.nr, x: s.x, y: s.y, r: s.r, hp: s.hp, max: s.max, anzahl: s.anzahl * st.faktor, kap: s.kap, wachen: s.wachen, gebrochen: s.gebrochen })),
     nester: Z.nester.map(n => ({ id: n.id, x: n.x, y: n.y, r: n.r, hp: n.hp, max: n.max })),

@@ -7,17 +7,20 @@
 - Paket-Code: `src/kartenpakete.ts`; neu erzeugen mit `npm run karten` (dauert wegen Overpass lange, hinter einem Proxy `NODE_USE_ENV_PROXY=1`).
 - Quellenangabe „© OpenStreetMap-Mitwirkende“ steht auf dem Titel und im Spiel am Rand der Karte.
 - Vorspann wie bei einem Konsolenspiel (22.12.2026): Titel vor der gewählten Stadt in 3D bei Nacht (`src/darstellung/titelstadt.ts`, WebGL2 ohne Bibliothek, Daten aus den Kartenpaketen), Hauptmenü, Städtewahl, Handbuch, Ton. Bedienbar mit Pfeiltasten, Maus und Finger; ohne WebGL2 bleibt der Hintergrund dunkel.
-- Im Spiel: Kopf mit Runde, Uhr und Werten; Bauleiste mit Reitern und Symbolen (Handy unten, Mac und quer rechts); Pause-Menü mit „Neu beginnen“ und „Zum Hauptmenü“; Rang S–D nach Anteil der Überlebenden (nur Anzeige); Bestwert je Stadt im Browser.
+- Im Spiel: Kopf mit Runde, Uhr und Werten; Bauleiste mit Reitern und Symbolen (Handy unten, Mac und quer rechts); Pause-Menü mit „Neu beginnen“ und „Zum Hauptmenü“; Rang S–D nach Anteil der Überlebenden (nur Anzeige); Bestwert je Stadt und Schwierigkeit im Browser.
+- Schwierigkeit Normal, Schwer, Albtraum (`SCHWIERIGKEIT` in `src/balance.ts`): Faktor auf Wellengröße und Zombie-Leben, eigenes Startgeld; Wahl bei der Städtewahl, wird gemerkt; steht im Kopf und im Endbildschirm. Test-Bot: `npm run bot -- 6 schwer`.
 - Oberfläche liegt in `src/oberflaeche/` (Menü, Symbole, Ton) und `src/main.ts` (Spiel).
 
 ## Aufgaben
 - [ ] Prototyp spielen und Rückmeldung sammeln (Schwierigkeit, Preise, Tempo, Bedienung am iPhone) ➕ 2026-12-06
+- [ ] Schwierigkeit spielen (Werte von Schwer und Albtraum) und die neue Auswahl auf Mac und iPhone ansehen ➕ 2026-12-24
 - [ ] GitHub Pages einschalten: Settings → Pages → Source „GitHub Actions“ ➕ 2026-12-06
 - [ ] Ladezeit und Quellenangabe am iPhone prüfen ➕ 2026-12-22
 - [ ] Neue Oberfläche am iPhone prüfen: läuft der 3D-Titel flüssig, sind die Töne angenehm? ➕ 2026-12-22
 - [ ] Phase 2, Rest: Vektorkacheln ➕ 2026-12-06
 
 ## Entscheidungen
+- 2026-12-24: Schwierigkeit ändert nur Wellengröße, Zombie-Leben und Startgeld (Schwer 1,35 / 1,3 / 8.000 €, Albtraum 1,75 / 1,7 / 6.000 €); Normal bleibt unverändert. Normal-Bestwerte liegen unter dem Stadtnamen, so zählen alte mit.
 - 2026-12-22: Startbildschirm und Menüs nach Vorbild alter PS3-Spiele, Farben und Schrift bleiben Dark Swiss. Spielwerte unverändert.
 - 2026-12-22: Töne werden mit Web Audio erzeugt, keine Tondateien; Lautstärke für Effekte und Musik getrennt.
 - 2026-12-06: OpenStreetMap statt Google Maps (Umrisse frei nutzbar, ODbL).
