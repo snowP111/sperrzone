@@ -1,5 +1,5 @@
 /* Nachrichten zwischen Oberfläche (Hauptthread) und Simulation (Worker). */
-import type { Art, Ort, SpezialTyp } from './balance.js';
+import type { Art, Ort, Schwierigkeit, SpezialTyp } from './balance.js';
 import type { Linie, Punkt } from './geometrie.js';
 import type { Strasse } from './kartendaten.js';
 
@@ -15,7 +15,7 @@ export type Aktion =
   | { a: 'weiter' };
 
 export type AnWorker =
-  | { t: 'lade'; text: string; ort: Ort | null }
+  | { t: 'lade'; text: string; ort: Ort | null; schwierigkeit: Schwierigkeit }
   | { t: 'aktion'; aktion: Aktion }
   | { t: 'pruefe'; art: Art; x: number; y: number; start: Punkt | null }
   | { t: 'tempo'; tempo: number }
@@ -40,7 +40,7 @@ export interface Effekt { art: string; x: number; y: number; x2?: number; y2?: n
 export interface SpielBild {
   phase: 'planung' | 'welle' | 'rundeEnde' | 'ende'; runde: number; radius: number; geld: number; wellenZeit: number;
   tempo: number; pause: boolean; safezoneFrei: number; einwohner: number; zombies: number; faktor: number; uhr: number;
-  hatWasser: boolean; weiterBereit: boolean;
+  hatWasser: boolean; weiterBereit: boolean; schwierigkeit: Schwierigkeit;
 }
 export interface Schnappschuss {
   spiel: SpielBild;

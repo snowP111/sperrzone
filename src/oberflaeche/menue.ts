@@ -1,26 +1,16 @@
 /* Bildschirme außerhalb des Spielfelds: Titel, Hauptmenü, Städtewahl, Optionen, Handbuch, Pause.
    Es gibt einen Stapel offener Bildschirme; Pfeiltasten/Enter/Esc und Antippen bedienen den obersten. */
-import { ORTE, Ort } from '../balance.js';
+import { ORTE, Ort, SCHWIERIGKEIT, SCHWIERIGKEITEN, Schwierigkeit } from '../balance.js';
 import { titelstadt } from '../darstellung/titelstadt.js';
+import { bestwert, gemerkteSchwierigkeit, merkeSchwierigkeit } from './bestwerte.js';
 import { symbol } from './symbole.js';
 import { Klang, lautstaerke, setzeLautstaerke, setzeMusik, spiele } from './ton.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 type Bild = 'titel' | 'menue' | 'stadt' | 'optionen' | 'handbuch' | 'pause';
-export interface Handler { starte(text: string, ort: Ort | null): void; weiterspielen(): void; neustart(): void; beenden(): void; }
+export interface Handler { starte(text: string, ort: Ort | null, schwierigkeit: Schwierigkeit): void; weiterspielen(): void; neustart(): void; beenden(): void; }
 let tun: Handler;
 const stapel: Bild[] = [];
-
-/* ---------- Bestwerte ---------- */
-type Bestwert = { runden: number };
-function bestwerte(): Record<string, Bestwert> { try { const o = JSON.parse(localStorage.getItem('sperrzone-best') || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
-export const bestwert = (stadt: string): number => { const r = bestwerte()[stadt]?.runden; return typeof r === 'number' ? r : 0; };
-/** Merkt überstandene Runden; true = neuer Bestwert */
-export function merkeBestwert(stadt: string, runden: number): boolean {
-  if (runden <= bestwert(stadt)) return false;
-  try { localStorage.setItem('sperrzone-best', JSON.stringify({ ...bestwerte(), [stadt]: { runden } })); } catch { /* privates Fenster */ }
-  return true;
-}
 
 /* ---------- Stapel ---------- */
 const oben = () => stapel[stapel.length - 1];
@@ -59,20 +49,33 @@ export function schliesseAlles(): void { zuletzt.clear(); stapel.length = 0; zei
 
 /* ---------- Städtewahl ---------- */
 const FEST = ORTE.filter(o => !o.ersatz), EIGEN = FEST.length;
-let gewaehlt = 0;
+let gewaehlt = 0, schwierigkeit = gemerkteSchwierigkeit();
 const grad = (v: number, p: string, m: string) => Math.abs(v).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '° ' + (v >= 0 ? p : m);
 function teile(name: string): [string, string] { const t = name.startsWith('New York') ? ['New York', name.slice(9)] : [name.split(' ')[0], name.split(' ').slice(1).join(' ')]; return t as [string, string]; }
 function baueStaedte(): void {
   $('#staedte').innerHTML = FEST.map((o, i) => {
-    const [a, b] = teile(o.name), r = bestwert(o.name);
+    const [a, b] = teile(o.name);
     return `<button class="stadt" data-stadt="${i}" role="radio"><span class="stadtname">${a}<small>${b}</small></span>
-      <span class="stadtinfo">${r ? `<b>Runde ${r}</b>Bestwert` : `<b>${grad(o.lat!, 'N', 'S')}</b>${grad(o.lon!, 'O', 'W')}`}</span></button>`;
+      <span class="stadtinfo"></span></button>`;
   }).join('') + `<div class="stadt eigen" data-stadt="${EIGEN}"><label class="stadtname" for="ortEingabe">Eigener Ort</label><input id="ortEingabe" placeholder="Stadt oder Stadtteil" autocomplete="off" spellcheck="false" enterkeyhint="go" maxlength="80"></div>`;
   for (const [i, e] of [...document.querySelectorAll<HTMLElement>('#staedte .stadt')].entries()) {
     e.addEventListener('click', () => { if (gewaehlt === i && i < EIGEN) return; waehleStadt(i); if (i === EIGEN) $('#ortEingabe').focus(); });
     e.addEventListener('focusin', () => { if (gewaehlt !== i) waehleStadt(i); });
   }
   $('#ortEingabe').addEventListener('input', knopfStand);
+  $('#schwierigkeit').innerHTML = SCHWIERIGKEITEN.map(s => `<button data-schwierigkeit="${s}" role="radio">${SCHWIERIGKEIT[s].name}</button>`).join('');
+  waehleSchwierigkeit(schwierigkeit);
+}
+/** Bestwert der gewählten Schwierigkeit je Stadt, ohne Bestwert die Koordinaten */
+function zeigeBestwerte(): void {
+  document.querySelectorAll('#staedte .stadtinfo').forEach((e, i) => {
+    const o = FEST[i], r = bestwert(o.name, schwierigkeit);
+    e.innerHTML = r ? `<b>Runde ${r}</b>Bestwert` : `<b>${grad(o.lat!, 'N', 'S')}</b>${grad(o.lon!, 'O', 'W')}`;
+  });
+}
+function waehleSchwierigkeit(s: Schwierigkeit): void {
+  schwierigkeit = s; merkeSchwierigkeit(s); zeigeBestwerte();
+  for (const e of document.querySelectorAll<HTMLElement>('#schwierigkeit button')) { const an = e.dataset.schwierigkeit === s; e.setAttribute('aria-checked', String(an)); e.tabIndex = an ? 0 : -1; }
 }
 const eigenerText = () => ($<HTMLInputElement>('#ortEingabe')?.value || '').trim();
 function knopfStand(): void { $<HTMLButtonElement>('#startKnopf').disabled = gewaehlt === EIGEN && !eigenerText(); }
@@ -85,7 +88,7 @@ function waehleStadt(i: number, laut = true): void {
 }
 function starte(): void {
   const o = FEST[gewaehlt] ?? null, text = o ? o.name : eigenerText(); if (!text) return;
-  spiele('ok'); tun.starte(text, o);
+  spiele('ok'); tun.starte(text, o, schwierigkeit);
 }
 
 /* ---------- Optionen ---------- */
@@ -99,7 +102,7 @@ function baueOptionen(): void {
 function regle(k: 'effekte' | 'musik', um: number): void { setzeLautstaerke(k, lautstaerke(k) + um); baueOptionen(); $(`[data-regler="${k}"]`).focus({ preventScroll: true }); }
 
 /* ---------- Bedienung ---------- */
-const eintraege = () => [...document.querySelectorAll<HTMLElement>(`[data-bild="${oben()}"] :is(.eintrag, .stadt:not(.eigen), .stadt.eigen input, .regler, .knopf, .zurueck)`)].filter(e => !(e as HTMLButtonElement).disabled && e.offsetParent !== null);
+const eintraege = () => [...document.querySelectorAll<HTMLElement>(`[data-bild="${oben()}"] :is(.eintrag, .stadt:not(.eigen), .stadt.eigen input, [data-schwierigkeit][aria-checked="true"], .regler, .knopf, .zurueck)`)].filter(e => !(e as HTMLButtonElement).disabled && e.offsetParent !== null);
 export function starteMenue(h: Handler): void {
   tun = h;
   $('#handbuchListe').innerHTML = ([['safezone', 'Safezone setzen', 'Menschen in der Nähe laufen hinein.'], ['geschuetz', 'Verteidigen', 'Stellungen schützen Tore und Straßen.'], ['sprengung', 'Karte nutzen', 'Brücken und Häuser lassen sich sprengen.'],
@@ -108,6 +111,8 @@ export function starteMenue(h: Handler): void {
   document.addEventListener('click', e => {
     const z = e.target as HTMLElement;
     if (oben() === 'titel') { if (z.closest('#vorspann')) { stapel.length = 0; setzeMusik(true); oeffne('menue'); } return; }
+    const s = z.closest<HTMLElement>('[data-schwierigkeit]')?.dataset.schwierigkeit as Schwierigkeit | undefined;
+    if (s) { if (s !== schwierigkeit) spiele('wahl'); waehleSchwierigkeit(s); return; }
     const a = z.closest<HTMLElement>('[data-tun]')?.dataset.tun; if (!a) { const r = z.closest<HTMLElement>('[data-um]'); if (r) regle(r.closest<HTMLElement>('[data-regler]')!.dataset.regler as 'effekte', +r.dataset.um!); return; }
     if (a === 'stadt' || a === 'optionen' || a === 'handbuch') oeffne(a);
     else if (a === 'zurueck' || a === 'weiterspielen') zurueck();
@@ -127,6 +132,10 @@ export function menueTaste(e: KeyboardEvent): boolean {
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault(); const l = eintraege(), i = l.indexOf(a), n = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length] || l[0]; n?.focus(); spiele('wahl');
   } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && a?.dataset.regler) { e.preventDefault(); regle(a.dataset.regler as 'effekte', e.key === 'ArrowRight' ? 1 : -1); }
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && a?.dataset.schwierigkeit) {
+    e.preventDefault(); const i = SCHWIERIGKEITEN.indexOf(schwierigkeit) + (e.key === 'ArrowRight' ? 1 : -1), s = SCHWIERIGKEITEN[i];
+    if (s) { waehleSchwierigkeit(s); $(`[data-schwierigkeit="${s}"]`).focus(); spiele('wahl'); }
+  }
   else if (e.key === 'Enter' && oben() === 'stadt' && a?.closest('.stadt')) { e.preventDefault(); starte(); }
   return true;
 }

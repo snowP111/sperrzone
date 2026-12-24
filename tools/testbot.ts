@@ -1,12 +1,15 @@
 /* Test-Bot: spielt mit einfacher Strategie mehrere Runden und zeigt, wie schwer es ist.
-   Aufruf: npm run bot -- 8   (Anzahl Runden) */
-import { EINHEIT } from '../src/balance.js';
+   Aufruf: npm run bot -- 8 schwer   (Anzahl Runden, Schwierigkeit; ohne Angabe normal) */
+import { EINHEIT, SCHWIERIGKEITEN, Schwierigkeit } from '../src/balance.js';
 import { einwohner, fuehreAus } from '../src/sim/spiel.js';
 import { Z } from '../src/sim/zustand.js';
 import { spieleWelle, starteErsatzstadt, weiter } from '../tests/hilfen.js';
 
 const runden = Number(process.argv[2] || 6);
-await starteErsatzstadt();
+const stufe = (process.argv[3] || 'normal') as Schwierigkeit;
+if (!SCHWIERIGKEITEN.includes(stufe)) throw new Error('Schwierigkeit: ' + SCHWIERIGKEITEN.join(', '));
+await starteErsatzstadt(stufe);
+console.log('Schwierigkeit:', stufe);
 const zeilen: Record<string, string | number>[] = [];
 for (let r = 1; r <= runden; r++) {
   const sp = Z.spiel!;
