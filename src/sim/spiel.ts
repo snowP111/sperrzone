@@ -3,6 +3,7 @@ import * as B from '../balance.js';
 import { Art, CELL, EINHEIT, GW, MUT_GEWICHT, R_MAX, R_STEP, Schwierigkeit, SPEZIAL, SP_STUFEN, ZTYP } from '../balance.js';
 import { abstandSegment, bbox, fuelleLinie, teilLinie, zellMitte, zelle } from '../geometrie.js';
 import type { Aktion } from '../protokoll.js';
+import { leereSchwachstellen, schwachstellen, zaehleInfektion } from './schwachstellen.js';
 import { feldArbeit, felder, ffRichtung, neuBerechnen, neueFelder, zoneOffen } from './wegfeld.js';
 import { berechneZelle, fordereAn, haeuserNahe, kachelnBereit, setzeKreis } from './welt.js';
 import {
@@ -23,6 +24,7 @@ export function neuesSpiel(schwierigkeit: Schwierigkeit = 'normal'): void {
   Z.buerger = []; Z.zombies = []; Z.einheiten = []; Z.zonen = []; Z.feuer = []; Z.effekte = []; Z.wuerfe = []; Z.faelle = [];
   Z.nester = []; Z.brennend = []; Z.stuetzpunkte = []; Z.meldungen = [];
   bauVon.fill(0); bauArt.fill(0); Z.bauNachId.clear();
+  leereSchwachstellen();
   for (const h of ST().haeuser) h.besiedelt = false;
   setzeKreis(S().radius);
   besiedle(-1, S().radius);
@@ -172,7 +174,7 @@ export function schritt(dtSchritt: number): void {
       c.t -= dt;
       if (c.t <= 0) {
         if (spezialNahe('hospital', c.x, c.y, 220) && zufall() < 0.4) { c.zust = 1; continue; }
-        c.weg = true; const z = neuerZombie(c.x, c.y); if (zufall() < 0.006) mutiere(z);
+        c.weg = true; zaehleInfektion(c.x, c.y); const z = neuerZombie(c.x, c.y); if (zufall() < 0.006) mutiere(z);
       }
       continue;
     }
@@ -286,7 +288,7 @@ export function schritt(dtSchritt: number): void {
   for (const s of Z.zonen) {
     if (s.gebrochen) {
       s.leck -= dt;
-      if (s.anzahl > 0 && s.leck <= 0) { s.leck = 0.12; s.anzahl--; const a = zufall() * Math.PI * 2, r = zufall() * (s.r - 3); neuerZombie(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r); }
+      if (s.anzahl > 0 && s.leck <= 0) { s.leck = 0.12; s.anzahl--; zaehleInfektion(s.x, s.y); const a = zufall() * Math.PI * 2, r = zufall() * (s.r - 3); neuerZombie(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r); }
       continue;
     }
     if (!welle) continue;
@@ -767,13 +769,14 @@ function rundeEnde(): void {
   sp.naechsterRadius = neuerRadius;
   fordereAn(neuerRadius + R_STEP + 300);
   const netto = einkommen - kosten;
-  sende({ t: 'rundeEnde', titel: `Runde ${sp.runde} überstanden`, betrag: (netto >= 0 ? '+' : '−') + fmt(Math.abs(netto)) + ' €', reihen });
+  sende({ t: 'rundeEnde', titel: `Runde ${sp.runde} überstanden`, betrag: (netto >= 0 ? '+' : '−') + fmt(Math.abs(netto)) + ' €', reihen, runde: sp.runde, schwachstellen: schwachstellen(st.faktor) });
 }
 export function weiterBereit(): boolean { return Z.spiel?.phase === 'rundeEnde' && kachelnBereit(S().naechsterRadius + 60); }
 function naechsteRunde(): void {
   const sp = S(), st = ST();
   if (!weiterBereit()) return;
   sp.runde++;
+  leereSchwachstellen();             // ab hier zählt die neue Runde (auch Lecks schon beim Aufbau)
   const alt = sp.radius;
   if (sp.radius < R_MAX - 60) {
     sp.radius = sp.naechsterRadius;

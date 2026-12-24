@@ -20,6 +20,9 @@ export const MAX_PUNKTE = 50000;       // Zielgröße bei 2.600 m Radius
 export const PUNKTE_DECKEL = 65000;    // harte Grenze für Punkte (Leistung)
 export const WOHNFLAECHE_PRO_KOPF = 45;
 
+/** Schwachstellen: Infektionen werden je Feld dieser Kantenlänge gezählt (m) */
+export const SCHWACHSTELLEN_FELD = 80;
+
 /** Takt und Runden */
 export const DT = 1 / 30;
 export const WELLEN_DAUER = 120;
