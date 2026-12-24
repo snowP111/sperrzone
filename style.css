@@ -106,7 +106,8 @@ h2 { font: 600 clamp(26px, 4vw, 38px)/1.05 var(--sans); letter-spacing: -.025em;
 .reihe { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--linie); font-size: 15px; font-variant-numeric: tabular-nums; }
 .reihe span:first-child { color: var(--gedaempft); } .reihe span:last-child { font-weight: 500; text-align: right; }
 .ueber.an .reihe { animation: herein .3s backwards; }
-.ergebnis > .knopf { width: 100%; margin-top: 22px; min-height: 52px; } .ergebnis .knoepfe { margin-top: 24px; } .ergebnis .knoepfe .knopf { flex: 1; }
+.ergebnis .knoepfe { margin-top: 24px; } .ergebnis .knoepfe .knopf { flex: 1; } #runde .knoepfe .knopf { min-height: 52px; }
+#runde.wieder * { animation: none; }
 .verloren { font: 800 clamp(44px, 10vw, 72px)/.9 var(--sans); letter-spacing: -.045em; margin-bottom: 24px; }
 .bestwert { width: max-content; margin: -8px 0 18px; padding: 7px 12px; font-weight: 600; background: var(--akzent); }
 #ende { background: rgba(40,4,9,.72); }
@@ -151,6 +152,14 @@ kbd { display: none; position: absolute; left: 7px; top: 6px; font: 500 11px/1 v
 .tat { min-height: 48px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; font: 500 14px/1.15 var(--sans); background: var(--flaeche-2); border: 1px solid var(--linie-stark); }
 .tat b { font-weight: 500; color: var(--gedaempft); white-space: nowrap; font-variant-numeric: tabular-nums; } .tat:disabled { color: var(--blass); } .tat:disabled b { color: var(--blass); }
 
+/* Schwachstellen: Tafel unter bzw. neben der eingefärbten Karte, ersetzt Bauleiste und Steuerung */
+#schwach { display: none; } .schwach #schwach { display: block; }
+.schwach :is(#bau, #auswahl, #steuerung) { display: none; } .schwach #menueKnopf { visibility: hidden; }
+#schwachLegende { display: flex; align-items: center; gap: 8px; margin: 12px 0 8px; font-size: 12px; color: var(--gedaempft); }
+#schwachStufen { display: flex; gap: 2px; } #schwachStufen i { width: 28px; height: 12px; }
+#schwachHinweis { margin-top: 8px; font-size: 13px; line-height: 1.45; color: var(--gedaempft); }
+#schwach .knoepfe { gap: 8px; margin-top: 12px; } #schwach .knopf { flex: 1; padding: 0 14px; }
+
 #steuerung { display: flex; gap: 8px; } #steuerung > * { display: none; }
 [data-phase="planung"] #hauptKnopf { display: flex; flex: 1; } [data-phase="welle"] :is(#tempo, #pauseKnopf) { display: flex; }
 #pauseKnopf { width: 64px; padding: 0; } .pausiert #pauseKnopf { background: var(--text); color: var(--bg); }
@@ -168,6 +177,7 @@ kbd { display: none; position: absolute; left: 7px; top: 6px; font: 500 11px/1 v
   #liste { display: flex; gap: 6px; margin-top: 10px; padding: 0 var(--rand-r) 0 var(--rand-l); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } #liste::-webkit-scrollbar { display: none; }
   .bauteil { flex: 1 0 98px; height: 92px; padding-top: 12px; }
   .auswahl-an #bau { display: none; } #auswahl { padding: 12px var(--rand-r) 0 var(--rand-l); }
+  #schwach { padding: 4px var(--rand-r) 0 var(--rand-l); }
   .auswahl-an #auswahl { min-height: 146px; }
 }
 @media (max-width: 599px) {
@@ -190,6 +200,7 @@ kbd { display: none; position: absolute; left: 7px; top: 6px; font: 500 11px/1 v
   .spielt #toast, .spielt #pausiert { left: calc(50% - 156px); } .bauteil .name { font-size: 11.500px; } kbd { display: block; }
   #auswahl { padding: 14px 16px 16px; border-top: 1px solid var(--linie-stark); } #auswahlKnoepfe { grid-template-columns: 1fr; gap: 6px; } .tat { min-height: 44px; }
   #steuerung { padding: 14px 16px; border-top: 1px solid var(--linie-stark); }
+  #schwach { padding: 16px; overflow-y: auto; }
 }
 /* Handy quer: flacher */
 @media (max-height: 480px) {
@@ -198,6 +209,7 @@ kbd { display: none; position: absolute; left: 7px; top: 6px; font: 500 11px/1 v
 }
 @media (min-width: 640px) and (max-height: 480px) {
   #kopf { min-height: calc(52px + var(--rand-o)); } #tafel { top: calc(55px + var(--rand-o)); } .kz .zahl { font-size: 19px; } .kz .label { font-size: 11px; } .kz { gap: 3px; }
+  #schwach { padding: 12px; } #schwachLegende { margin: 8px 0 6px; }
   #liste { padding: 10px 12px; } #steuerung { padding: 8px 12px; } #auswahl { padding: 10px 12px; } .auswahl-an #bau { display: none; } .auswahl-an #auswahl { flex: 1; overflow-y: auto; } #auswahlKnoepfe { grid-template-columns: 1fr 1fr; } kbd { display: none; }
   .spielt #toast, .spielt #pausiert { top: calc(66px + var(--rand-o)); }
 }

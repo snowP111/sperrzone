@@ -1,7 +1,7 @@
 /* Zeichnet die Szene aus dem letzten Schnappschuss (Hauptthread). */
-import { EINHEIT, R_MAX, RK, SPEZIAL, ZONE_R, ZTYP } from '../balance.js';
+import { EINHEIT, R_MAX, RK, SCHWACHSTELLEN_FELD, SPEZIAL, ZONE_R, ZTYP } from '../balance.js';
 import type { Linie } from '../geometrie.js';
-import type { EinheitBild, Schnappschuss } from '../protokoll.js';
+import type { EinheitBild, Schnappschuss, Schwachstelle } from '../protokoll.js';
 import { F, K, holeBild } from './karte.js';
 import { maleSymbol } from '../oberflaeche/symbole.js';
 
@@ -23,8 +23,9 @@ function linieS(pts: Linie): void { ctx.moveTo(sx(pts[0][0]), sy(pts[0][1])); fo
 /** Namen und Zahlen auf der Karte. Sie kommen zuletzt und weichen einander aus; wer keinen Platz findet, entfällt. */
 interface Schild { x: number; y: number; r: number; text: string; rot?: boolean; rang: number; anteil?: number; }
 let schilder: Schild[] = [];
+let gesperrt: number[][] = [];       // Flächen (x, y, b, h), die kein Schild verdecken soll
 function maleSchilder(): void {
-  const belegt: number[][] = [];
+  const belegt = [...gesperrt];
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   for (const s of schilder.sort((a, b) => b.rang - a.rang)) {
     ctx.font = '600 11px Inter, sans-serif';
@@ -39,8 +40,29 @@ function maleSchilder(): void {
   }
 }
 
-export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: number; y: number; drin: boolean }, vorschau: Vorschau | null): void {
-  const { W, H } = ansicht, z = cam.z, sp = s.spiel, hoch = z > 0.55; schilder = [];
+/** Deckkraft des Signalrots je Stufe, von wenigen zu vielen Infektionen (auch für die Legende) */
+export const STELLEN_DECKUNG = [0.3, 0.5, 0.72, 0.95];
+const STELLEN_SCHWELLEN = [0.1, 0.3, 0.6];       // Anteil am schlimmsten Feld, ab dem die nächste Stufe gilt
+const STELLEN_SCHILDER = 3;                      // so viele der schlimmsten Felder bekommen eine Zahl
+
+/** Dunkelt die Karte ab und färbt die Felder mit Infektionen ein (Liste: schlimmstes zuerst). */
+function maleSchwachstellen(stellen: Schwachstelle[]): void {
+  const g = SCHWACHSTELLEN_FELD * cam.z, rand = g > 8 ? 1 : 0;
+  ctx.fillStyle = 'rgba(7,7,9,.55)'; ctx.fillRect(0, 0, ansicht.W, ansicht.H);
+  schilder = [];
+  stellen.forEach((q, i) => {
+    const X = sx(q.x), Y = sy(q.y), anteil = q.n / stellen[0].n;
+    ctx.fillStyle = `rgba(232,37,59,${STELLEN_DECKUNG[STELLEN_SCHWELLEN.filter(a => anteil > a).length]})`;
+    ctx.fillRect(X + rand, Y + rand, g - 2 * rand, g - 2 * rand);
+    if (i >= STELLEN_SCHILDER) return;
+    ctx.strokeStyle = F.text; ctx.lineWidth = 1.5; ctx.strokeRect(X + rand, Y + rand, g - 2 * rand, g - 2 * rand);     // Rahmen: zu diesem Feld gehört die Zahl
+    gesperrt.push([X, Y, g, g]);
+    schilder.push({ x: X + g / 2, y: Y + g / 2, r: g / 2, text: q.n.toLocaleString('de-DE') + ' infiziert', rang: STELLEN_SCHILDER - i });
+  });
+}
+
+export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: number; y: number; drin: boolean }, vorschau: Vorschau | null, stellen: Schwachstelle[] | null = null): void {
+  const { W, H } = ansicht, z = cam.z, sp = s.spiel, hoch = z > 0.55; schilder = []; gesperrt = [];
   // Kartenkacheln
   const i0 = Math.floor(wx(0) / RK), i1 = Math.floor(wx(W) / RK), j0 = Math.floor(wy(0) / RK), j1 = Math.floor(wy(H) / RK);
   const budget = { n: hoch ? 3 : 8 }, rMax = sp.radius + RK;
@@ -103,14 +125,14 @@ export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: nu
     if (auswahl && auswahl.typ === 'zone' && auswahl.id === q.id) { ctx.strokeStyle = F.akzent; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X, Y, R + 6, 0, 7); ctx.stroke(); }
     schilder.push({ x: X, y: Y, r: R + 4, text: q.gebrochen ? 'Durchbruch · ' + q.anzahl.toLocaleString('de-DE') : q.anzahl.toLocaleString('de-DE'), rot: q.gebrochen, rang: 4, anteil: q.hp / q.max });
   }
-  // Einwohner und Zombies
+  // Einwohner und Zombies (in der Ansicht „Schwachstellen“ ausgeblendet, damit die Felder lesbar bleiben)
   const pb = z < 0.35 ? 1.2 : Math.max(1.6, 1.6 * z);
-  const b = s.buerger;
+  const b = stellen ? new Float32Array(0) : s.buerger;
   ctx.fillStyle = F.buerger;
   for (let i = 0; i < b.length; i += 3) { if (b[i + 2]) continue; const X = sx(b[i]), Y = sy(b[i + 1]); if (X < -4 || Y < -4 || X > W + 4 || Y > H + 4) continue; ctx.fillRect(X - pb / 2, Y - pb / 2, pb, pb); }
   ctx.fillStyle = '#b9e6a8';
   for (let i = 0; i < b.length; i += 3) { if (!b[i + 2]) continue; ctx.fillRect(sx(b[i]) - pb / 2, sy(b[i + 1]) - pb / 2, pb, pb); }
-  const zz = s.zombies;
+  const zz = stellen ? new Float32Array(0) : s.zombies;
   for (let t = 0; t < ZTYP.length; t++) {
     ctx.fillStyle = ZTYP[t].farbe; const q = pb * ZTYP[t].gr * 1.15;
     for (let i = 0; i < zz.length; i += 3) { if (zz[i + 2] !== t) continue; const X = sx(zz[i]), Y = sy(zz[i + 1]); if (X < -6 || Y < -6 || X > W + 6 || Y > H + 6) continue; ctx.fillRect(X - q / 2, Y - q / 2, q, q); }
@@ -128,7 +150,7 @@ export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: nu
   ctx.textAlign = 'center';
   for (const u of s.einheiten) zeichneEinheit(u, z, sp.uhr, !!auswahl && auswahl.typ === 'einheit' && auswahl.id === u.id, maus);
   // Effekte
-  for (const e of s.effekte) {
+  for (const e of stellen ? [] : s.effekte) {          // eingefrorene Schüsse stören dort nur
     if (e.art === 'spur') { ctx.strokeStyle = 'rgba(255,236,200,.75)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx(e.x), sy(e.y)); ctx.lineTo(sx(e.x2!), sy(e.y2!)); ctx.stroke(); }
     else if (e.art === 'expl' || e.art === 'staub') {
       const p = e.t / e.dauer; ctx.fillStyle = e.art === 'staub' ? `rgba(143,141,135,${0.6 * (1 - p)})` : `rgba(255,${(160 - p * 120) | 0},40,${0.75 * (1 - p)})`;
@@ -150,6 +172,7 @@ export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: nu
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(sx(0), sy(0), sp.radius * z, 0, Math.PI * 2, true); ctx.fill();
   // Rand der Sperrzone: dieselbe rote Linie wie im Titelbild
   for (const [b, a] of [[14, 0.06], [6, 0.12], [1.5, 0.9]]) { ctx.strokeStyle = `rgba(232,37,59,${a})`; ctx.lineWidth = b; ctx.beginPath(); ctx.arc(sx(0), sy(0), sp.radius * z, 0, 7); ctx.stroke(); }
+  if (stellen) maleSchwachstellen(stellen);
   maleSchilder();
   // Vorschau beim Platzieren
   if (vorschau && maus.drin) {

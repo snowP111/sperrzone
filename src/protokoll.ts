@@ -54,6 +54,8 @@ export interface Schnappschuss {
   brennend: number[];
   meldungen: string[];
 }
+/** Feld mit Infektionen der Runde: Ecke oben links (m) und Zahl der Menschen */
+export interface Schwachstelle { x: number; y: number; n: number }
 export interface Reihe { 0: string; 1: string | number }
 
 export type VomWorker =
@@ -66,5 +68,5 @@ export type VomWorker =
   | ({ t: 'zustand' } & Schnappschuss)
   | { t: 'pruefung'; ok: boolean; haus: number; bruecke: number }
   | { t: 'auswahl'; typ: 'zone' | 'einheit'; id: number }
-  | { t: 'rundeEnde'; titel: string; betrag: string; reihen: [string, string][] }
+  | { t: 'rundeEnde'; titel: string; betrag: string; reihen: [string, string][]; runde: number; schwachstellen: Schwachstelle[] }
   | { t: 'ende'; reihen: [string, string][] };

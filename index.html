@@ -43,6 +43,13 @@
     <div class="info" id="auswahlInfo"></div>
     <div id="auswahlKnoepfe"></div>
   </div>
+  <div id="schwach" role="region" aria-labelledby="schwachTitel">
+    <div class="titel" id="schwachTitel">Schwachstellen</div>
+    <div class="stufe" id="schwachInfo" role="status"></div>
+    <div id="schwachLegende"><span>wenige</span><span id="schwachStufen" aria-hidden="true"></span><span>viele</span></div>
+    <p id="schwachHinweis"></p>
+    <div class="knoepfe"><button class="knopf" id="schwachZu">Ausblenden</button><button class="knopf haupt" id="schwachWeiter">Weiter</button></div>
+  </div>
   <div id="steuerung">
     <button class="knopf haupt" id="hauptKnopf">Welle starten</button>
     <div class="tempo" id="tempo" role="group" aria-label="Tempo"><button data-tempo="1">1×</button><button data-tempo="2">2×</button><button data-tempo="3">3×</button></div>
@@ -108,7 +115,7 @@
   <h2 id="rundeTitel"></h2>
   <div class="gross zahl" id="rundeGeld"></div>
   <div id="rundeReihen"></div>
-  <button class="knopf haupt" id="weiterKnopf">Weiter</button></div></section>
+  <div class="knoepfe"><button class="knopf haupt" id="weiterKnopf">Weiter</button><button class="knopf" id="schwachKnopf">Schwachstellen</button></div></div></section>
 <section class="ueber" id="ende"><div class="kasten ergebnis">
   <h1 class="verloren">Stadt<br>verloren</h1>
   <div class="bestwert" id="endeBest" hidden>Neuer Bestwert</div>

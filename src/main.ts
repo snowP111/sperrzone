@@ -1,15 +1,15 @@
 /* Oberfläche im Spiel: Eingabe, Kopf, Bauleiste, Auswahl, Laden, Ergebnis. Menüs: oberflaeche/menue.ts.
    Die Simulation läuft im Worker. */
-import { ARTEN, Art, EINHEIT, ORTE, Ort, SCHWIERIGKEIT, Schwierigkeit, WELLEN_DAUER, ZONE_AUSBAU } from './balance.js';
+import { ARTEN, Art, EINHEIT, ORTE, Ort, SCHWACHSTELLEN_FELD, SCHWIERIGKEIT, Schwierigkeit, WELLEN_DAUER, ZONE_AUSBAU } from './balance.js';
 import { titelstadt } from './darstellung/titelstadt.js';
 import { imVorspann, menueOffen, menueTaste, schliesseAlles, starteMenue, zeigePause, zeigeTitel } from './oberflaeche/menue.js';
 import { merkeBestwert } from './oberflaeche/bestwerte.js';
 import { KURZ, symbol } from './oberflaeche/symbole.js';
 import { setzeMusik, spiele } from './oberflaeche/ton.js';
 import { abstandSegment } from './geometrie.js';
-import type { Aktion, AnWorker, EinheitBild, Schnappschuss, VomWorker } from './protokoll.js';
+import type { Aktion, AnWorker, EinheitBild, Schnappschuss, Schwachstelle, VomWorker } from './protokoll.js';
 import { brueckeAendern, hausAendern, karteLeeren, teilAufnehmen } from './darstellung/karte.js';
-import { Auswahl, Vorschau, ansicht, cam, setzeKontext, sx, sy, wx, wy, zeichne } from './darstellung/szene.js';
+import { Auswahl, STELLEN_DECKUNG, Vorschau, ansicht, cam, setzeKontext, sx, sy, wx, wy, zeichne } from './darstellung/szene.js';
 
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
@@ -41,7 +41,8 @@ worker.onmessage = (e: MessageEvent<VomWorker>) => {
       const anteil = vorWelle > 0 && snap ? snap.spiel.einwohner / vorWelle : 1;      // Rang nur für die Ehre: Anteil der Überlebenden
       $('#rundeRang').textContent = anteil >= 0.98 ? 'S' : anteil >= 0.92 ? 'A' : anteil >= 0.8 ? 'B' : anteil >= 0.6 ? 'C' : 'D';
       reihen('#rundeReihen', m.reihen); if (snap && merkeBestwert(stadtName(), snap.spiel.schwierigkeit, snap.spiel.runde)) besterNeu = true;
-      $('#runde').classList.add('an'); spiele('sieg'); $('#weiterKnopf').focus({ preventScroll: true });
+      merkeSchwachstellen(m.runde, m.schwachstellen);
+      $('#runde').classList.remove('wieder'); $('#runde').classList.add('an'); spiele('sieg'); $('#weiterKnopf').focus({ preventScroll: true });
       break;
     }
     case 'ende':
@@ -68,6 +69,29 @@ function neuerZustand(s: Schnappschuss): void {
   if (auswahl && !findeAuswahl()) { auswahl = null; zeigeAuswahl(true); }
 }
 
+/* ---------- Schwachstellen: eingefärbte Karte nach der Runde ---------- */
+let stellen: Schwachstelle[] = [];
+const stellenOffen = () => document.body.classList.contains('schwach');
+$('#schwachStufen').replaceChildren(...STELLEN_DECKUNG.map(d => Object.assign(document.createElement('i'), { style: `background:rgba(232,37,59,${d})` })));
+function merkeSchwachstellen(runde: number, liste: Schwachstelle[]): void {
+  stellen = liste;
+  const summe = liste.reduce((s, q) => s + q.n, 0);
+  $('#schwachInfo').textContent = `Runde ${runde}` + (summe ? ` · ${fmt(summe)} infiziert` : '');
+  $('#schwachHinweis').textContent = summe ? `Je Feld ${SCHWACHSTELLEN_FELD} × ${SCHWACHSTELLEN_FELD} m. Schlimmstes Feld: ${fmt(liste[0].n)} infiziert.` : 'Niemand wurde infiziert. Auf der Karte ist nichts eingefärbt.';
+  $('#schwachLegende').hidden = !summe;
+}
+function zeigeSchwachstellen(): void {
+  $('#runde').classList.remove('an'); document.body.classList.add('schwach');
+  passeKameraAn(); $('#schwachZu').focus({ preventScroll: true });
+}
+/** Zurück zum Rundenbericht (ohne die Auftritts-Bewegung noch einmal). */
+function verbergeSchwachstellen(): void {
+  document.body.classList.remove('schwach'); $('#runde').classList.add('wieder', 'an'); $('#schwachKnopf').focus({ preventScroll: true });
+}
+$('#schwachKnopf').addEventListener('click', () => { spiele('wahl'); zeigeSchwachstellen(); });
+$('#schwachZu').addEventListener('click', () => { spiele('zurueck'); verbergeSchwachstellen(); });
+$('#schwachWeiter').addEventListener('click', () => { spiele('ok'); aktion({ a: 'weiter' }); });
+
 /* ---------- Kopf, Bauleiste, Auswahl ---------- */
 $('#menueKnopf').innerHTML = symbol('menue'); $('#mitteKnopf').innerHTML = symbol('mitte'); $('#auswahlZu').innerHTML = symbol('zu');
 const breit = matchMedia('(min-width: 900px), (min-width: 640px) and (max-height: 480px)')   // Tafel rechts; gleich wie in style.css;
@@ -77,6 +101,7 @@ let gruppe = 0;
 
 function setzePhase(p: string): void {
   document.body.dataset.phase = p;
+  if (p !== 'rundeEnde') document.body.classList.remove('schwach');      // die nächste Runde blendet sie von selbst aus
   if (p === 'welle') { vorWelle = snap?.spiel.einwohner || 0; spiele('welle'); }
   if (p !== 'planung' && p !== 'welle') { werkzeug = null; bauStart = null; }
   hinweisStand(); aktualisiereHUD();
@@ -177,11 +202,11 @@ function aktualisiereHUD(): void {
   const sp = snap.spiel, welle = sp.phase === 'welle', rest = Math.max(0, WELLEN_DAUER - sp.wellenZeit);
   setzeText('#kopfPhase', welle ? 'Welle ' + sp.runde : 'Runde ' + sp.runde);
   setzeText('#kopfStufe', SCHWIERIGKEIT[sp.schwierigkeit].name);
-  setzeText('#wellenZeit', welle ? `${(rest / 60) | 0}:${String((rest % 60) | 0).padStart(2, '0')}` : 'Aufbau');
+  setzeText('#wellenZeit', welle ? `${(rest / 60) | 0}:${String((rest % 60) | 0).padStart(2, '0')}` : sp.phase === 'rundeEnde' ? 'Vorbei' : 'Aufbau');
   $('#wellenBalken').style.transform = `scaleX(${welle ? rest / WELLEN_DAUER : 0})`;
   setzeText('#kzEinw', fmt(sp.einwohner)); $('#kzEinw').classList.toggle('warn', sp.einwohner < 400);
   setzeText('#kzZomb', fmt(sp.zombies)); setzeText('#kzGeld', fmt(sp.geld) + ' €');
-  const k = $<HTMLButtonElement>('#weiterKnopf'); k.disabled = !sp.weiterBereit; setzeText('#weiterKnopf', sp.weiterBereit ? 'Weiter' : 'Karte lädt');
+  for (const id of ['#weiterKnopf', '#schwachWeiter']) { $<HTMLButtonElement>(id).disabled = !sp.weiterBereit; setzeText(id, sp.weiterBereit ? 'Weiter' : 'Karte lädt'); }
   const p = $('#pauseKnopf'), soll = sp.pause ? 'weiter' : 'pause';
   if (p.dataset.bild !== soll) { p.dataset.bild = soll; p.innerHTML = symbol(soll); p.setAttribute('aria-label', sp.pause ? 'Weiter' : 'Pause'); }
   document.body.classList.toggle('pausiert', sp.pause && welle);
@@ -211,7 +236,7 @@ starteMenue({
 });
 /** Zurück in den Vorspann; die Simulation steht dabei still. */
 function verlasse(ziel: 'menue' | 'stadt'): void {
-  an({ t: 'pause', pause: true }); laeuft = false; snap = null; document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an');
+  an({ t: 'pause', pause: true }); laeuft = false; snap = null; document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an', 'schwach');
   for (const s of ['#ende', '#runde', '#laden']) $(s).classList.remove('an');
   zeigeTitel(ziel);
 }
@@ -297,12 +322,13 @@ function klick(x: number, y: number, X: number, Y: number): void {
 }
 addEventListener('keydown', e => {
   if (menueTaste(e) || !snap || !laeuft || (e.target as HTMLElement).tagName === 'INPUT') return;
+  if (e.key === 'Escape' && stellenOffen()) { verbergeSchwachstellen(); return; }
   if (e.key === 'Escape') { if (!werkzeug && !auswahl) { oeffnePause(); return; } auswahl = null; werkzeugWeg(); zeigeAuswahl(true); }
   const k = e.key === '0' ? 10 : parseInt(e.key, 10); if (k >= 1 && k <= 10) waehleWerkzeug(ARTEN[k - 1]);
   if ((e.key === 'Delete' || e.key === 'Backspace') && auswahl && auswahl.typ === 'einheit') { aktion({ a: 'verkaufe', id: auswahl.id }); auswahl = null; zeigeAuswahl(true); }
   if ((e.key === 'u' || e.key === 'U') && auswahl && auswahl.typ === 'einheit') aktion({ a: 'verbessere', id: auswahl.id });
-  if (e.key === ' ') { e.preventDefault(); if (snap.spiel.phase === 'planung') $('#hauptKnopf').click(); else if (snap.spiel.phase === 'welle') $('#pauseKnopf').click(); }
-  if (e.key === 'Enter' && $('#runde').classList.contains('an') && document.activeElement !== $('#weiterKnopf')) $('#weiterKnopf').click();
+  if (e.key === ' ' && (snap.spiel.phase === 'planung' || snap.spiel.phase === 'welle')) { e.preventDefault(); if (snap.spiel.phase === 'planung') $('#hauptKnopf').click(); else if (snap.spiel.phase === 'welle') $('#pauseKnopf').click(); }
+  if (e.key === 'Enter' && $('#runde').classList.contains('an') && !(e.target instanceof HTMLButtonElement)) $('#weiterKnopf').click();
 });
 
 /* ---------- Hauptschleife ---------- */
@@ -322,7 +348,7 @@ function schleife(t: number): void {
         vorschau = { art: werkzeug, x: maus.wx, y: maus.wy, X: maus.x, Y: maus.y, ok: pruefung.ok, start: bauStart, haus: pruefung.haus, bruecke: pruefung.bruecke,
           reichweite: d.reichweite || 0, linie: d.linie || 0, feld: d.feld || 0 };
       }
-      zeichne(snap, auswahl, maus, vorschau);
+      zeichne(snap, auswahl, maus, vorschau, stellenOffen() ? stellen : null);
     }
   }
   hudUhr -= dt;
@@ -350,7 +376,7 @@ function lade(text: string, ort: Ort | null, schwierigkeit: Schwierigkeit): void
   if (!text && !ort) return;
   letzterVersuch = [text, ort, schwierigkeit];
   laeuft = false; snap = null; auswahl = null; werkzeug = null; bauStart = null; gruppe = 0; besterNeu = false; vorWelle = 0;
-  karteLeeren(); document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an');
+  karteLeeren(); document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an', 'schwach');
   $('#ende').classList.remove('an'); $('#runde').classList.remove('an'); $('#ladenFehler').hidden = true;
   const fest = !!ort && ort.lat != null;                  // nur feste Städte gibt es in 3D
   $('#laden').classList.toggle('ohne-bild', !fest); $('#laden').classList.add('an');
