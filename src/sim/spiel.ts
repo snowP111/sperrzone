@@ -295,7 +295,7 @@ export function schritt(dtSchritt: number): void {
     s.cd -= dt;
     if (s.cd <= 0) {
       const z = zN(s.x, s.y, s.r + 45);
-      if (z) { for (let k = 0; k < s.wachen; k++) { if (z.weg) break; schiesse(s.x + (zufall() - 0.5) * s.r * 1.6, s.y + (zufall() - 0.5) * s.r * 1.6, z, 10, 0, 'wache'); } s.cd = 0.5; }
+      if (z) { wachenFeuern(s, z); s.cd = 0.5; }
       else s.cd = 0.25;
     }
   }
@@ -346,6 +346,16 @@ export function schritt(dtSchritt: number): void {
   const n = einwohner();
   if (n < 100 && sp.phase !== 'ende') { atomschlag(); return; }
   if (welle && ((Z.zombies.length === 0 && !sp.warteschlange.length && sp.wellenZeit > 5 && !Z.nester.length) || sp.wellenZeit >= B.WELLEN_DAUER)) rundeEnde();
+}
+/** Jede Wache nimmt ein eigenes Ziel, das nächste zuerst. Gibt es weniger Zombies als Wachen, helfen die übrigen mit. */
+function wachenFeuern(s: Zone, erstes: Zombie): void {
+  const vergeben = new Set<Zombie>();
+  let ziel: Zombie | null = erstes;
+  for (let k = 0; k < s.wachen && ziel; k++) {
+    vergeben.add(ziel);
+    schiesse(s.x + (zufall() - 0.5) * s.r * 1.6, s.y + (zufall() - 0.5) * s.r * 1.6, ziel, 10, 0, 'wache');
+    ziel = zN(s.x, s.y, s.r + 45, z => !vergeben.has(z)) || zN(s.x, s.y, s.r + 45);
+  }
 }
 function zuende(h: Haus): void { if (!h.steht || h.brennt) return; h.brennt = 4 + zufall() * 5; Z.brennend.push(h); }
 
@@ -735,6 +745,9 @@ function starteWelle(): void {
     for (let k = 0; k < gruppe && q.length < anzahl; k++) q.push({ t: t + zufall() * 3, x: p[0] + (zufall() - 0.5) * 6, y: p[1] + (zufall() - 0.5) * 6, mut: zufall() < Math.min(0.15, 0.01 * (n - 1)) });
     t += 50 / Math.max(1, anzahl / 14) + zufall();
   }
+  // Große Wellen rücken zusammen, damit auch die letzte Gruppe rechtzeitig da ist (+3 s Streuung je Gruppe)
+  const spaetester = q.reduce((m, z) => Math.max(m, z.t), 0);
+  if (spaetester > B.WELLE_ERSCHEINT_BIS) for (const z of q) z.t *= B.WELLE_ERSCHEINT_BIS / spaetester;
   q.sort((a, b) => a.t - b.t);
   sp.warteschlange = q; sp.wellenZeit = 0;
   for (const z of Z.zombies) if (z.typ === 0 && zufall() < 0.03) mutiere(z);
@@ -749,6 +762,7 @@ function starteWelle(): void {
 function rundeEnde(): void {
   const sp = S(), st = ST();
   sp.phase = 'rundeEnde';
+  for (const u of Z.einheiten) u.neu = false;      // auch während der Welle Gekauftes ist jetzt gebraucht
   const n = einwohner();
   const rathaus = st.spezial.filter(h => h.typ === 'townhall' && aktiv(h)).length;
   const einkommen = Math.round(n * B.GELD_PRO_KOPF * (1 + B.RATHAUS_BONUS * rathaus));

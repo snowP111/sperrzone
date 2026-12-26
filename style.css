@@ -94,6 +94,7 @@ h2 { font: 600 clamp(26px, 4vw, 38px)/1.05 var(--sans); letter-spacing: -.025em;
 .kasten { position: relative; width: min(480px, 100%); margin: auto; padding: clamp(22px, 4vw, 36px); background: rgba(14,14,17,.94); border: 1px solid var(--linie-stark); border-top: 4px solid var(--akzent); isolation: isolate; }
 .kasten .liste { margin: 20px -16px 0; } .kasten .eintrag { width: 100%; font-size: 20px; min-height: 52px; }
 .kasten .zurueck { margin-top: 16px; }
+#frageText { margin-top: 12px; color: var(--gedaempft); font-size: 15px; line-height: 1.5; } [data-bild="frage"] .knoepfe { margin-top: 24px; } [data-bild="frage"] .knopf { flex: 1; min-height: 52px; }
 #regler { margin-top: 20px; } .regler { display: flex; align-items: center; gap: 4px; min-height: 60px; border-top: 1px solid var(--linie); }
 .regler > span:first-child { flex: 1; font-size: 16px; font-weight: 500; } .regler button { width: 44px; height: 44px; font-size: 22px; line-height: 1; }
 .stufen { display: flex; gap: 3px; align-items: flex-end; } .stufen i { width: 7px; height: 20px; background: var(--linie-stark); } .stufen i.an { background: var(--akzent); }

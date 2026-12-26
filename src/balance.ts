@@ -26,6 +26,7 @@ export const SCHWACHSTELLEN_FELD = 80;
 /** Takt und Runden */
 export const DT = 1 / 30;
 export const WELLEN_DAUER = 120;
+export const WELLE_ERSCHEINT_BIS = 90;   // spätestens dann sind alle Zombies der Welle da (s)
 export const START_GELD = 10000;
 export const GELD_PRO_KOPF = 0.5;
 export const ZONE_KAP = 3000;
@@ -133,6 +134,9 @@ export const SPEZIAL: Record<SpezialTyp, { name: string; b: string; dichte: numb
   fire_station: { name: 'Feuerwehr',   b: 'F', dichte: 0.6, abst: 450 },
   fuel:         { name: 'Tankstelle',  b: 'T', dichte: 0.8, abst: 300 },
 };
+
+/** Bedienung: so groß ist jedes antippbare Ziel auf der Karte mindestens (Radius in Bildschirmpixeln) */
+export const TIPP_RADIUS = 22;
 
 /** Feste Orte */
 export interface Ort { name: string; lat?: number; lon?: number; ersatz?: boolean; }
