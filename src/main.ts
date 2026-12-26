@@ -1,12 +1,12 @@
 /* Oberfläche im Spiel: Eingabe, Kopf, Bauleiste, Auswahl, Laden, Ergebnis. Menüs: oberflaeche/menue.ts.
    Die Simulation läuft im Worker. */
-import { ARTEN, Art, EINHEIT, ORTE, Ort, SCHWACHSTELLEN_FELD, SCHWIERIGKEIT, Schwierigkeit, WELLEN_DAUER, ZONE_AUSBAU } from './balance.js';
+import { ARTEN, Art, EINHEIT, ORTE, Ort, SCHWACHSTELLEN_FELD, SCHWIERIGKEIT, Schwierigkeit, TIPP_RADIUS, WELLEN_DAUER, ZONE_AUSBAU } from './balance.js';
 import { titelstadt } from './darstellung/titelstadt.js';
 import { imVorspann, menueOffen, menueTaste, schliesseAlles, starteMenue, zeigePause, zeigeTitel } from './oberflaeche/menue.js';
 import { merkeBestwert } from './oberflaeche/bestwerte.js';
 import { KURZ, symbol } from './oberflaeche/symbole.js';
 import { setzeMusik, spiele } from './oberflaeche/ton.js';
-import { abstandSegment } from './geometrie.js';
+import { trefferBei } from './oberflaeche/treffer.js';
 import type { Aktion, AnWorker, EinheitBild, Schnappschuss, Schwachstelle, VomWorker } from './protokoll.js';
 import { brueckeAendern, hausAendern, karteLeeren, teilAufnehmen } from './darstellung/karte.js';
 import { Auswahl, STELLEN_DECKUNG, Vorschau, ansicht, cam, setzeKontext, sx, sy, wx, wy, zeichne } from './darstellung/szene.js';
@@ -22,6 +22,8 @@ const aktion = (a: Aktion) => an({ t: 'aktion', aktion: a });
 
 let snap: Schnappschuss | null = null;
 let werkzeug: Art | null = null, auswahl: Auswahl | null = null, bauStart: [number, number] | null = null;
+/* Mit dem Finger wird erst vorgemerkt (Vorschau), der zweite Tipp auf die Stelle baut. */
+let vorgemerkt: [number, number] | null = null, finger = false;
 let pruefung = { ok: false, haus: -1, bruecke: -1 }, laeuft = false, letzterVersuch: [string, Ort | null, Schwierigkeit] | null = null;
 
 worker.onmessage = (e: MessageEvent<VomWorker>) => {
@@ -103,7 +105,7 @@ function setzePhase(p: string): void {
   document.body.dataset.phase = p;
   if (p !== 'rundeEnde') document.body.classList.remove('schwach');      // die nächste Runde blendet sie von selbst aus
   if (p === 'welle') { vorWelle = snap?.spiel.einwohner || 0; spiele('welle'); }
-  if (p !== 'planung' && p !== 'welle') { werkzeug = null; bauStart = null; }
+  if (p !== 'planung' && p !== 'welle') { werkzeug = null; bauStart = null; vorgemerkt = null; }
   hinweisStand(); aktualisiereHUD();
   if (p === 'planung' && laeuft) passeKameraAn();      // die Karte ist gewachsen
 }
@@ -133,7 +135,7 @@ $('#reiter').addEventListener('click', e => { const b = (e.target as HTMLElement
 $('#liste').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('.bauteil') as HTMLButtonElement | null; if (!b || b.disabled) return; waehleWerkzeug(b.dataset.art as Art); });
 function waehleWerkzeug(a: Art): void {
   if (!verfuegbar(a)) { spiele('nein'); return; }
-  werkzeug = werkzeug === a ? null : a; auswahl = null; bauStart = null; spiele(werkzeug ? 'ok' : 'zurueck');
+  werkzeug = werkzeug === a ? null : a; auswahl = null; bauStart = null; vorgemerkt = null; spiele(werkzeug ? 'ok' : 'zurueck');
   if (werkzeug) gruppe = GRUPPEN.findIndex(g => g.arten.includes(a));
   baueListe(); zeigeAuswahl(true); hinweisStand();
 }
@@ -142,9 +144,9 @@ function hinweisStand(): void {
   document.body.classList.toggle('baut', !!werkzeug); if (!werkzeug) return;
   const d = EINHEIT[werkzeug];
   $('#hinweisBild').innerHTML = symbol(werkzeug); $('#hinweisTitel').textContent = d.name;
-  $('#hinweisText').textContent = d.linie ? (bauStart ? 'Ende antippen' : werkzeug === 'patrouille' ? 'Start der Route antippen' : 'Anfang antippen') : KURZ[werkzeug];
+  $('#hinweisText').textContent = vorgemerkt ? 'Markierung nochmal antippen' : d.linie ? (bauStart ? 'Ende antippen' : werkzeug === 'patrouille' ? 'Start der Route antippen' : 'Anfang antippen') : KURZ[werkzeug];
 }
-function werkzeugWeg(): void { werkzeug = null; bauStart = null; baueListe(); hinweisStand(); }
+function werkzeugWeg(): void { werkzeug = null; bauStart = null; vorgemerkt = null; baueListe(); hinweisStand(); }
 $('#abbrechen').addEventListener('click', () => { spiele('zurueck'); werkzeugWeg(); });
 $('#auswahlZu').addEventListener('click', () => { spiele('zurueck'); auswahl = null; zeigeAuswahl(true); });
 function findeAuswahl(): any {
@@ -234,6 +236,8 @@ starteMenue({
   starte: lade, weiterspielen: () => an({ t: 'pause', pause: pauseVorher }),
   neustart: () => { if (letzterVersuch) lade(...letzterVersuch); }, beenden: () => verlasse('menue'),
 });
+// App-Wechsel und Sperrbildschirm: die Welle hält an
+document.addEventListener('visibilitychange', () => { if (document.hidden && laeuft) an({ t: 'verdeckt' }); });
 /** Zurück in den Vorspann; die Simulation steht dabei still. */
 function verlasse(ziel: 'menue' | 'stadt'): void {
   an({ t: 'pause', pause: true }); laeuft = false; snap = null; document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an', 'schwach');
@@ -258,11 +262,13 @@ const maus = { x: 0, y: 0, wx: 0, wy: 0, drin: false };
 const zeiger = new Map<number, { x: number; y: number }>();
 let zug: { x: number; y: number; cx: number; cy: number; bewegt: boolean } | null = null, pinch: { d: number; z: number } | null = null;
 cv.addEventListener('pointerdown', e => {
+  finger = e.pointerType !== 'mouse';
   cv.setPointerCapture(e.pointerId); zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (zeiger.size === 1) zug = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, bewegt: false };
   if (zeiger.size === 2) { const [a, b] = [...zeiger.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z }; zug = null; }
 });
 cv.addEventListener('pointermove', e => {
+  finger = e.pointerType !== 'mouse';
   maus.x = e.clientX; maus.y = e.clientY; maus.wx = wx(e.clientX); maus.wy = wy(e.clientY); maus.drin = true;
   if (!zeiger.has(e.pointerId)) return;
   zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -276,7 +282,7 @@ cv.addEventListener('pointermove', e => {
 cv.addEventListener('pointerup', e => {
   zeiger.delete(e.pointerId); cv.classList.remove('ziehen');
   if (zeiger.size < 2) pinch = null;
-  if (zug && !zug.bewegt && zeiger.size === 0) klick(wx(e.clientX), wy(e.clientY), e.clientX, e.clientY);
+  if (zug && !zug.bewegt && zeiger.size === 0) klick(wx(e.clientX), wy(e.clientY));
   zug = null;
 });
 cv.addEventListener('pointercancel', e => { zeiger.delete(e.pointerId); zug = null; pinch = null; });
@@ -286,37 +292,41 @@ function zoomBei(X: number, Y: number, nz: number): void {
   nz = Math.max(0.08, Math.min(10, nz)); const ax = wx(X), ay = wy(Y);
   cam.z = nz; cam.x = ax - (X - ansicht.W / 2) / nz; cam.y = ay - (Y - ansicht.H / 2) / nz;
 }
-function einheitBei(X: number, Y: number): EinheitBild | null {
-  if (!snap) return null;
-  for (const u of snap.einheiten) {
-    const d = EINHEIT[u.art];
-    if (d.bau) { if (abstandSegment(wx(X), wy(Y), [u.x1!, u.y1!], [u.x2!, u.y2!]) < 10 / cam.z + 2) return u; continue; }
-    if (u.art === 'patrouille') { const s = u.soldaten || []; for (let i = 0; i < s.length; i += 2) if (Math.hypot(sx(s[i]) - X, sy(s[i + 1]) - Y) < 12) return u; continue; }
-    if (Math.hypot(sx(u.x) - X, sy(u.y) - Y) < 14) return u;
-  }
-  return null;
+/** Bauen oder Einsatz an dieser Stelle auslösen; bei Linien merkt der erste Aufruf nur den Anfang. */
+function baue(x: number, y: number): void {
+  if (!werkzeug) return;
+  if (EINHEIT[werkzeug].linie) {
+    if (!bauStart) { bauStart = [x, y]; spiele('wahl'); hinweisStand(); return; }
+    aktion({ a: 'linie', art: werkzeug, x1: bauStart[0], y1: bauStart[1], x2: x, y2: y });
+    bauStart = null;
+  } else aktion({ a: 'platziere', art: werkzeug, x, y });
+  spiele('bauen'); if (werkzeug === 'safezone') werkzeugWeg(); hinweisStand();
 }
-function klick(x: number, y: number, X: number, Y: number): void {
-  if (!snap || (snap.spiel.phase !== 'planung' && snap.spiel.phase !== 'welle')) return;
-  if (werkzeug) {
-    const d = EINHEIT[werkzeug];
-    if (d.linie) {
-      if (!bauStart) { bauStart = [x, y]; spiele('wahl'); hinweisStand(); return; }
-      aktion({ a: 'linie', art: werkzeug, x1: bauStart[0], y1: bauStart[1], x2: x, y2: y });
-      bauStart = null;
-    } else aktion({ a: 'platziere', art: werkzeug, x, y });
-    spiele('bauen'); if (werkzeug === 'safezone') werkzeugWeg(); hinweisStand();
-    return;
+/** Finger: der erste Tipp zeigt die Vorschau, der zweite auf dieselbe Stelle baut, woanders verschiebt. */
+function tippe(x: number, y: number): void {
+  if (!werkzeug) return;
+  const d = EINHEIT[werkzeug];
+  if (werkzeug === 'sprengung') { const n = snap!.nester.find(n => Math.hypot(n.x - x, n.y - y) * cam.z <= TIPP_RADIUS); if (n) { x = n.x; y = n.y; } }
+  if (d.linie && !bauStart) { baue(x, y); return; }         // der Anfang baut noch nichts
+  if (vorgemerkt) {
+    const [vx, vy] = vorgemerkt, ende = bauStart ? linienSpitze(bauStart, vx, vy, d.linie!) : vorgemerkt;
+    if ([vorgemerkt, ende].some(p => Math.hypot(p[0] - x, p[1] - y) * cam.z <= TIPP_RADIUS)) { vorgemerkt = null; baue(vx, vy); hinweisStand(); return; }
   }
-  const u = einheitBei(X, Y);
-  const zn = snap.zonen.find(s => Math.hypot(s.x - x, s.y - y) < s.r);
-  const ne = snap.nester.find(n => Math.hypot(n.x - x, n.y - y) < n.r + 8);
+  vorgemerkt = [x, y]; spiele('wahl'); hinweisStand();
+}
+/** Wo die Linie wirklich endet (sie ist höchstens so lang wie erlaubt) */
+function linienSpitze([ax, ay]: [number, number], x: number, y: number, laenge: number): [number, number] {
+  const k = Math.min(1, laenge / (Math.hypot(x - ax, y - ay) || 1));
+  return [ax + (x - ax) * k, ay + (y - ay) * k];
+}
+function klick(x: number, y: number): void {
+  if (!snap || (snap.spiel.phase !== 'planung' && snap.spiel.phase !== 'welle')) return;
+  if (werkzeug) { if (finger) tippe(x, y); else { vorgemerkt = null; baue(x, y); } return; }
+  const t = trefferBei(snap, x, y, cam.z);
   const aktuell = findeAuswahl() as EinheitBild | null;
-  if (u) auswahl = auswahl && auswahl.typ === 'einheit' && auswahl.id === u.id ? null : { typ: 'einheit', id: u.id };
+  if (t?.typ === 'einheit') auswahl = auswahl && auswahl.typ === 'einheit' && auswahl.id === t.id ? null : t;
   else if (auswahl && auswahl.typ === 'einheit' && aktuell && EINHEIT[aktuell.art].tempo) aktion({ a: 'ziel', id: auswahl.id, x, y });
-  else if (zn) auswahl = { typ: 'zone', id: zn.id };
-  else if (ne) auswahl = { typ: 'nest', id: ne.id };
-  else auswahl = null;
+  else auswahl = t;
   if (auswahl) spiele('wahl');
   zeigeAuswahl(true);
 }
@@ -340,15 +350,18 @@ function schleife(t: number): void {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.fillStyle = '#09090a'; ctx.fillRect(0, 0, ansicht.W, ansicht.H);
     if (snap && laeuft) {
-      let vorschau: Vorschau | null = null;
-      if (werkzeug) {
-        const d = EINHEIT[werkzeug];
-        const sig = [werkzeug, Math.round(maus.wx), Math.round(maus.wy), bauStart?.join()].join();
-        if (sig !== letztePruefung) { letztePruefung = sig; an({ t: 'pruefe', art: werkzeug, x: maus.wx, y: maus.wy, start: bauStart }); }
-        vorschau = { art: werkzeug, x: maus.wx, y: maus.wy, X: maus.x, Y: maus.y, ok: pruefung.ok, start: bauStart, haus: pruefung.haus, bruecke: pruefung.bruecke,
-          reichweite: d.reichweite || 0, linie: d.linie || 0, feld: d.feld || 0 };
+      let vorschau: Vorschau | null = null, zeiger = maus;
+      // Finger: Vorschau nur an der vorgemerkten Stelle (bei Linien vorher am Anfang), sie wandert mit der Karte
+      const stelle: [number, number] | null = finger ? vorgemerkt || bauStart : [maus.wx, maus.wy];
+      if (werkzeug && stelle) {
+        const d = EINHEIT[werkzeug], [x, y] = stelle;
+        if (finger) zeiger = { x: sx(x), y: sy(y), wx: x, wy: y, drin: true };
+        const sig = [werkzeug, Math.round(x), Math.round(y), bauStart?.join(), snap.spiel.geld, snap.spiel.safezoneFrei].join();
+        if (sig !== letztePruefung) { letztePruefung = sig; an({ t: 'pruefe', art: werkzeug, x, y, start: bauStart }); }
+        vorschau = { art: werkzeug, x, y, X: zeiger.x, Y: zeiger.y, ok: pruefung.ok, start: bauStart, haus: pruefung.haus, bruecke: pruefung.bruecke,
+          reichweite: d.reichweite || 0, linie: d.linie || 0, feld: d.feld || 0, finger };
       }
-      zeichne(snap, auswahl, maus, vorschau, stellenOffen() ? stellen : null);
+      zeichne(snap, auswahl, zeiger, vorschau, stellenOffen() ? stellen : null);
     }
   }
   hudUhr -= dt;
@@ -363,7 +376,7 @@ requestAnimationFrame(schleife);
 
 /* ---------- Laden ---------- */
 const TIPPS = ['Zombies kommen nur über Brücken ans andere Ufer. Brücken lassen sich sprengen.', 'Drei Stellungen nah beieinander bilden einen Stützpunkt und werden stärker.', 'Tankstellen explodieren und reißen alles in der Nähe mit.',
-  'Wer noch vor der nächsten Welle verkauft, bekommt den vollen Preis zurück.', 'Eine Feuerwehr in der Nähe hält Brände klein.', 'Steht das Rathaus noch, gibt es nach jeder Runde mehr Geld.', 'Auch in der Pause kannst du bauen.'];
+  'Was du beim Aufbau kaufst, gibst du vor der Welle zum vollen Preis zurück.', 'Eine Feuerwehr in der Nähe hält Brände klein.', 'Steht das Rathaus noch, gibt es nach jeder Runde mehr Geld.', 'Auch in der Pause kannst du bauen.'];
 let tipp = Math.floor(Math.random() * TIPPS.length), tippUhr = 0;
 function naechsterTipp(): void { tipp = (tipp + 1) % TIPPS.length; $('#ladenTipp').textContent = TIPPS[tipp]; }
 $('#nochmalLaden').addEventListener('click', () => { spiele('ok'); if (letzterVersuch) lade(...letzterVersuch); });
@@ -375,7 +388,7 @@ let ladeStartZeit = 0;
 function lade(text: string, ort: Ort | null, schwierigkeit: Schwierigkeit): void {
   if (!text && !ort) return;
   letzterVersuch = [text, ort, schwierigkeit];
-  laeuft = false; snap = null; auswahl = null; werkzeug = null; bauStart = null; gruppe = 0; besterNeu = false; vorWelle = 0;
+  laeuft = false; snap = null; auswahl = null; werkzeug = null; bauStart = null; vorgemerkt = null; gruppe = 0; besterNeu = false; vorWelle = 0;
   karteLeeren(); document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an', 'schwach');
   $('#ende').classList.remove('an'); $('#runde').classList.remove('an'); $('#ladenFehler').hidden = true;
   const fest = !!ort && ort.lat != null;                  // nur feste Städte gibt es in 3D

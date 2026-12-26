@@ -7,7 +7,7 @@ import { symbol } from './symbole.js';
 import { Klang, lautstaerke, setzeLautstaerke, setzeMusik, spiele } from './ton.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
-type Bild = 'titel' | 'menue' | 'stadt' | 'optionen' | 'handbuch' | 'pause';
+type Bild = 'titel' | 'menue' | 'stadt' | 'optionen' | 'handbuch' | 'pause' | 'frage';
 export interface Handler { starte(text: string, ort: Ort | null, schwierigkeit: Schwierigkeit): void; weiterspielen(): void; neustart(): void; beenden(): void; }
 let tun: Handler;
 const stapel: Bild[] = [];
@@ -46,6 +46,13 @@ export function zeigeTitel(b: 'titel' | 'menue' | 'stadt' = 'titel'): void {
 }
 export function zeigePause(): void { zuletzt.clear(); stapel.push('pause'); zeige(); spiele('ok'); fokus(); }
 export function schliesseAlles(): void { zuletzt.clear(); stapel.length = 0; zeige(); }
+
+/* ---------- Rückfrage, bevor ein Einsatz verworfen wird ---------- */
+const FRAGEN = { neustart: ['Neu beginnen?', 'Neu beginnen'], beenden: ['Zum Hauptmenü?', 'Zum Hauptmenü'] } as const;
+let gefragt: keyof typeof FRAGEN = 'neustart';
+function frage(was: keyof typeof FRAGEN): void {
+  gefragt = was; [$('#frageTitel').textContent, $('#frageJa').textContent] = FRAGEN[was]; oeffne('frage');
+}
 
 /* ---------- Städtewahl ---------- */
 const FEST = ORTE.filter(o => !o.ersatz), EIGEN = FEST.length;
@@ -117,8 +124,8 @@ export function starteMenue(h: Handler): void {
     if (a === 'stadt' || a === 'optionen' || a === 'handbuch') oeffne(a);
     else if (a === 'zurueck' || a === 'weiterspielen') zurueck();
     else if (a === 'starten') starte();
-    else if (a === 'neustart') { schliesseAlles(); spiele('ok'); tun.neustart(); }
-    else if (a === 'beenden') { schliesseAlles(); spiele('zurueck'); tun.beenden(); }
+    else if (a === 'neustart' || a === 'beenden') frage(a);
+    else if (a === 'bestaetigen') { schliesseAlles(); spiele(gefragt === 'neustart' ? 'ok' : 'zurueck'); tun[gefragt](); }
   });
   // Mit der Maus wandert die Auswahl mit, wie auf der Konsole
   document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const z = (e.target as HTMLElement).closest<HTMLElement>('.eintrag'); if (z && z !== document.activeElement) { z.focus({ preventScroll: true }); spiele('wahl'); } });

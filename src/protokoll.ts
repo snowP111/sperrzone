@@ -19,7 +19,8 @@ export type AnWorker =
   | { t: 'aktion'; aktion: Aktion }
   | { t: 'pruefe'; art: Art; x: number; y: number; start: Punkt | null }
   | { t: 'tempo'; tempo: number }
-  | { t: 'pause'; pause: boolean };
+  | { t: 'pause'; pause: boolean }
+  | { t: 'verdeckt' };          // App gewechselt oder Bildschirm gesperrt
 
 /** Ein Stück Karte, wie die Oberfläche es zum Zeichnen braucht */
 export interface HausBild { idx: number; pts: Linie; cx: number; cy: number; flaeche: number; typ: SpezialTyp | null; steht: boolean; fx?: number; fy?: number; }

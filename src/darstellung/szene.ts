@@ -1,5 +1,5 @@
 /* Zeichnet die Szene aus dem letzten Schnappschuss (Hauptthread). */
-import { EINHEIT, R_MAX, RK, SCHWACHSTELLEN_FELD, SPEZIAL, ZONE_R, ZTYP } from '../balance.js';
+import { EINHEIT, R_MAX, RK, SCHWACHSTELLEN_FELD, SPEZIAL, TIPP_RADIUS, ZONE_R, ZTYP } from '../balance.js';
 import type { Linie } from '../geometrie.js';
 import type { EinheitBild, Schnappschuss, Schwachstelle } from '../protokoll.js';
 import { F, K, holeBild } from './karte.js';
@@ -10,7 +10,7 @@ export const ansicht = { W: 0, H: 0 };
 export const sx = (x: number) => (x - cam.x) * cam.z + ansicht.W / 2, sy = (y: number) => (y - cam.y) * cam.z + ansicht.H / 2;
 export const wx = (X: number) => (X - ansicht.W / 2) / cam.z + cam.x, wy = (Y: number) => (Y - ansicht.H / 2) / cam.z + cam.y;
 
-export interface Vorschau { art: string; x: number; y: number; X: number; Y: number; ok: boolean; start: [number, number] | null; haus: number; bruecke: number; reichweite: number; linie: number; feld: number; }
+export interface Vorschau { art: string; x: number; y: number; X: number; Y: number; ok: boolean; start: [number, number] | null; haus: number; bruecke: number; reichweite: number; linie: number; feld: number; finger: boolean; }
 export interface Auswahl { typ: 'zone' | 'einheit' | 'nest'; id: number }
 
 const zufall = Math.random;
@@ -187,6 +187,9 @@ export function zeichne(s: Schnappschuss, auswahl: Auswahl | null, maus: { x: nu
       ctx.beginPath(); ctx.arc(v.X, v.Y, R, 0, 7); ctx.stroke();
     }
     ctx.setLineDash([]);
+    // Finger: Ring zum Bestätigen; bei Linien außerdem der gesetzte Anfang
+    if (v.finger) { ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(v.X, v.Y, TIPP_RADIUS, 0, 7); ctx.stroke(); ctx.fillStyle = v.ok ? F.text : F.akzent; ctx.fillRect(v.X - 2, v.Y - 2, 4, 4); }
+    if (v.start) { ctx.fillStyle = F.akzent; ctx.fillRect(sx(v.start[0]) - 3, sy(v.start[1]) - 3, 6, 6); }
     if (v.haus >= 0 && K.haeuser[v.haus]) { ctx.strokeStyle = F.akzent; ctx.lineWidth = 2; ctx.beginPath(); pfadS(K.haeuser[v.haus].pts); ctx.stroke(); }
     if (v.bruecke >= 0 && K.bruecken[v.bruecke]) { ctx.strokeStyle = F.akzent; ctx.lineWidth = 2; ctx.beginPath(); linieS(K.bruecken[v.bruecke].pts); ctx.stroke(); }
   }

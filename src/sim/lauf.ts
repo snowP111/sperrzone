@@ -65,6 +65,9 @@ export function schnappschuss(): Schnappschuss {
   };
 }
 
+/** Die Seite ist nicht mehr zu sehen: eine laufende Welle anhalten. Weiter geht es erst per Knopf. */
+export function verdeckt(): void { if (Z.spiel?.phase === 'welle') Z.spiel.pause = true; }
+
 /** Schritte für eine verstrichene Echtzeit (mit Tempo), höchstens 6 auf einmal */
 let sammler = 0;
 export function vorspulen(sekunden: number): number {
