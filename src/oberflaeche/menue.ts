@@ -3,12 +3,14 @@
 import { ORTE, Ort, SCHWIERIGKEIT, SCHWIERIGKEITEN, Schwierigkeit } from '../balance.js';
 import { titelstadt } from '../darstellung/titelstadt.js';
 import { bestwert, gemerkteSchwierigkeit, merkeSchwierigkeit } from './bestwerte.js';
+import { standSchluessel } from '../sim/spielstand.js';
+import { Eintrag, listeStaende } from '../spielstaende.js';
 import { symbol } from './symbole.js';
 import { Klang, lautstaerke, setzeLautstaerke, setzeMusik, spiele } from './ton.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 type Bild = 'titel' | 'menue' | 'stadt' | 'optionen' | 'handbuch' | 'pause' | 'frage';
-export interface Handler { starte(text: string, ort: Ort | null, schwierigkeit: Schwierigkeit): void; weiterspielen(): void; neustart(): void; beenden(): void; }
+export interface Handler { starte(text: string, ort: Ort | null, schwierigkeit: Schwierigkeit): void; fortsetzen(stand: Eintrag): void; weiterspielen(): void; neustart(): void; beenden(): void; }
 let tun: Handler;
 const stapel: Bild[] = [];
 
@@ -43,15 +45,50 @@ export function zeigeTitel(b: 'titel' | 'menue' | 'stadt' = 'titel'): void {
   stapel.length = 0; if (b === 'titel') stapel.push('titel'); else stapel.push('menue'); if (b === 'stadt') stapel.push('stadt');
   titelstadt.stuerze(false); void titelstadt.zeige(ORTE[gewaehlt] ?? ORTE[0]); if (b !== 'titel') setzeMusik(true);
   baueStaedte(); zeige(); if (b === 'stadt') waehleStadt(gewaehlt, false); fokus();
+  void ladeStaende();
 }
 export function zeigePause(): void { zuletzt.clear(); stapel.push('pause'); zeige(); spiele('ok'); fokus(); }
 export function schliesseAlles(): void { zuletzt.clear(); stapel.length = 0; zeige(); }
 
+/* ---------- Spielstände ---------- */
+let staende: Eintrag[] = [];
+const zeitText = (z: number) => new Date(z).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ',\u00a0');
+function standText(s: Eintrag): string {
+  if (s.befund !== 'ok') return s.befund === 'alt' ? 'Stand zu alt' : s.befund === 'neu' ? 'Stand aus neuerer Version' : 'Stand beschädigt';
+  return `Runde ${s.runde} · ${SCHWIERIGKEIT[s.schwierigkeit as Schwierigkeit].name} · ${zeitText(s.zeit)}`;
+}
+/** Liest die Stände und zeigt den neuesten als ersten Menüpunkt. */
+export async function ladeStaende(): Promise<void> {
+  staende = await listeStaende();
+  const s = staende[0], knopf = $('#fortsetzen'), neu = knopf.hidden && !!s;
+  knopf.hidden = !s;
+  if (s) $('#fortsetzenInfo').textContent = `${s.name} · ${standText(s)}`;
+  if (neu && oben() === 'menue') { zuletzt.delete('menue'); fokus(); }
+}
+
 /* ---------- Rückfrage, bevor ein Einsatz verworfen wird ---------- */
-const FRAGEN = { neustart: ['Neu beginnen?', 'Neu beginnen'], beenden: ['Zum Hauptmenü?', 'Zum Hauptmenü'] } as const;
-let gefragt: keyof typeof FRAGEN = 'neustart';
-function frage(was: keyof typeof FRAGEN): void {
-  gefragt = was; [$('#frageTitel').textContent, $('#frageJa').textContent] = FRAGEN[was]; oeffne('frage');
+type Frage = 'neustart' | 'beenden' | 'ersetzen';
+const FRAGEN = { neustart: ['Neu beginnen?', 'Neu beginnen'], beenden: ['Zum Hauptmenü?', 'Zum Hauptmenü'], ersetzen: ['Stand ersetzen?', 'Neu beginnen'] } as const;
+const VERLOREN = 'Der laufende Einsatz geht verloren.';
+let gefragt: Frage = 'neustart', vorhanden: Eintrag | null = null, vorhaben: [string, Ort | null, Schwierigkeit] | null = null;
+/** true = der laufende Einsatz hat einen Stand (setzt main.ts nach jedem Speichern) */
+let gesichert = false;
+export function setzeGesichert(ja: boolean): void { gesichert = ja; }
+function frage(was: Frage): void {
+  gefragt = was; [$('#frageTitel').textContent, $('#frageJa').textContent] = FRAGEN[was];
+  $('#frageText').textContent = was === 'beenden' && gesichert ? 'Gespeichert ist der Beginn der letzten Vorbereitung. Alles danach geht verloren.'
+    : was === 'neustart' && gesichert ? 'Der laufende Einsatz geht verloren, auch sein Spielstand.'
+    : was === 'ersetzen' ? `${vorhanden!.name}: ${standText(vorhanden!)}. Ein neues Spiel ersetzt diesen Stand.` : VERLOREN;
+  $('#frageFort').hidden = !(was === 'ersetzen' && vorhanden!.befund === 'ok');
+  oeffne('frage');
+}
+/** Neues Spiel; liegt für die Stadt schon ein Stand da, wird erst gefragt. */
+export async function starteNeu(text: string, ort: Ort | null, s: Schwierigkeit): Promise<void> {
+  await ladeStaende();
+  if (oben() === 'frage') return;
+  vorhanden = staende.find(e => e.schluessel === standSchluessel(ort?.name || text)) || null;
+  if (!vorhanden) { tun.starte(text, ort, s); return; }
+  vorhaben = [text, ort, s]; frage('ersetzen');
 }
 
 /* ---------- Städtewahl ---------- */
@@ -95,7 +132,7 @@ function waehleStadt(i: number, laut = true): void {
 }
 function starte(): void {
   const o = FEST[gewaehlt] ?? null, text = o ? o.name : eigenerText(); if (!text) return;
-  spiele('ok'); tun.starte(text, o, schwierigkeit);
+  spiele('ok'); void starteNeu(text, o, schwierigkeit);
 }
 
 /* ---------- Optionen ---------- */
@@ -125,7 +162,12 @@ export function starteMenue(h: Handler): void {
     else if (a === 'zurueck' || a === 'weiterspielen') zurueck();
     else if (a === 'starten') starte();
     else if (a === 'neustart' || a === 'beenden') frage(a);
-    else if (a === 'bestaetigen') { schliesseAlles(); spiele(gefragt === 'neustart' ? 'ok' : 'zurueck'); tun[gefragt](); }
+    else if (a === 'fortsetzen') { if (staende[0]) { spiele('ok'); tun.fortsetzen(staende[0]); } }
+    else if (a === 'stand-weiter') { schliesseAlles(); spiele('ok'); tun.fortsetzen(vorhanden!); }
+    else if (a === 'bestaetigen') {
+      schliesseAlles(); spiele(gefragt === 'beenden' ? 'zurueck' : 'ok');
+      if (gefragt === 'ersetzen') tun.starte(...vorhaben!); else tun[gefragt]();
+    }
   });
   // Mit der Maus wandert die Auswahl mit, wie auf der Konsole
   document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const z = (e.target as HTMLElement).closest<HTMLElement>('.eintrag'); if (z && z !== document.activeElement) { z.focus({ preventScroll: true }); spiele('wahl'); } });

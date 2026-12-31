@@ -2,8 +2,12 @@
    Aufruf: npm run bot -- 8 schwer   (Anzahl Runden, Schwierigkeit; ohne Angabe normal) */
 import { EINHEIT, SCHWIERIGKEITEN, Schwierigkeit } from '../src/balance.js';
 import { einwohner, fuehreAus } from '../src/sim/spiel.js';
+import { ladeStandUndStarte } from '../src/sim/lauf.js';
+import { erstelleStand, pruefeStand } from '../src/sim/spielstand.js';
 import { Z } from '../src/sim/zustand.js';
-import { spieleWelle, starteErsatzstadt, weiter } from '../tests/hilfen.js';
+import { isDeepStrictEqual } from 'node:util';
+import { karteRuhig, spieleWelle, starteErsatzstadt, weiter } from '../tests/hilfen.js';
+import { lage } from '../tests/lage.js';
 
 const runden = Number(process.argv[2] || 6);
 const stufe = (process.argv[3] || 'normal') as Schwierigkeit;
@@ -12,6 +16,14 @@ await starteErsatzstadt(stufe);
 console.log('Schwierigkeit:', stufe);
 const zeilen: Record<string, string | number>[] = [];
 for (let r = 1; r <= runden; r++) {
+  // Jede Vorbereitung: speichern, neu laden, vergleichen und mit dem geladenen Spiel weitermachen
+  await karteRuhig();
+  Z.meldungen = [];
+  const stand = erstelleStand(), vorher = lage();
+  if (pruefeStand(stand) !== 'ok') throw new Error('Spielstand unlesbar in Runde ' + r);
+  await ladeStandUndStarte(stand, () => {});
+  Z.meldungen = [];
+  if (!isDeepStrictEqual(lage(), vorher)) throw new Error('Lage nach dem Laden anders in Runde ' + r);
   const sp = Z.spiel!;
   // Strategie: jede Runde eine Safezone im Ring, dazu Geschütze und Granatwerfer daneben
   const a = r * 2.1, R = Math.min(sp.radius * 0.5, 120 + r * 40), x = Math.cos(a) * R, y = Math.sin(a) * R;
@@ -26,4 +38,5 @@ for (let r = 1; r <= runden; r++) {
   await weiter();
 }
 console.table(zeilen);
+console.log('Spielstand: in jeder Runde gleiche Lage nach dem Laden.');
 process.exit(0);

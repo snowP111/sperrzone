@@ -5,7 +5,8 @@ import { EINHEIT, Ort, R_START, R_STEP, Schwierigkeit } from '../balance.js';
 import { sucheOrt } from '../kartendaten.js';
 import type { EinheitBild, Schnappschuss } from '../protokoll.js';
 import { einwohner, hatWasser, maxHp, neuesSpiel, reichweite, schritt, spText, unterhalt, upgradePreis, verkaufswert, weiterBereit } from './spiel.js';
-import { bestimmeFaktor, fordereAn, kachelnBereit, kachelnFuer, kachelnOk, neueStadt, waehleRathaus } from './welt.js';
+import { Stand, erstelleStand, wendeStandAn } from './spielstand.js';
+import { bestimmeFaktor, fordereAn, fordereKacheln, kachelSchluessel, kachelnBereit, kachelnFuer, kachelnOk, neueStadt, waehleRathaus } from './welt.js';
 import { Z } from './zustand.js';
 
 const warte = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -30,6 +31,34 @@ export async function ladeUndStarte(text: string, ort: Ort | null, fortschritt: 
   bestimmeFaktor();
   waehleRathaus();
   neuesSpiel(schwierigkeit);
+}
+
+/** Lädt die Karte eines Spielstands und setzt das Spiel darauf fort. Wirft, wenn die Karte fehlt. */
+export async function ladeStandUndStarte(stand: Stand, fortschritt: (text: string, anteil: number) => void): Promise<void> {
+  Z.spiel = null; Z.standFaellig = false; Z.standWeg = false;
+  neueStadt(stand.name, stand.lat0, stand.lon0, stand.ersatz);
+  const meine = Z.stadt!, noetig = new Set(stand.kacheln);
+  const liste = kachelnFuer(B.R_MAX).filter(([i, j]) => noetig.has(kachelSchluessel(i, j)));
+  const da = (s: 'ok' | 'fehler') => stand.kacheln.filter(k => meine.kacheln.get(k) === s).length;
+  fordereKacheln(liste);
+  while (da('ok') < stand.kacheln.length) {
+    if (Z.stadt !== meine) throw new Error('abgebrochen');
+    if (da('fehler') || liste.length < stand.kacheln.length) throw new Error('Karte nicht erreichbar');
+    fortschritt('Lade deinen Einsatz', 0.1 + 0.8 * da('ok') / stand.kacheln.length);
+    await warte(50);
+  }
+  wendeStandAn(stand);
+  fordereAn(Z.spiel!.radius + 2 * R_STEP + 300);
+  Z.meldungen.push('Spielstand geladen.');
+}
+
+/** Was mit dem gespeicherten Stand zu tun ist, seit zuletzt gefragt wurde */
+export function standAuftrag(): { speichere: Stand } | { loesche: string } | null {
+  if (!Z.spiel || !Z.stadt) return null;
+  if (Z.standWeg) { Z.standWeg = false; return { loesche: Z.stadt.name }; }
+  if (!Z.standFaellig || Z.spiel.phase !== 'planung') return null;
+  Z.standFaellig = false;
+  return { speichere: erstelleStand() };
 }
 
 /** Schnappschuss für die Oberfläche; Zahlenlisten als Float32Array (übertragbar). */

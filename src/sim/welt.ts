@@ -61,9 +61,10 @@ export function kachelnFuer(r: number): [number, number, number][] {
   return out.sort((a, b) => a[2] - b[2]);
 }
 const lader = { schlange: [] as [number, number][], laeuft: false };
-export function fordereAn(r: number): void {
+export function fordereAn(r: number): void { fordereKacheln(kachelnFuer(Math.min(r, R_MAX))); }
+export function fordereKacheln(liste: [number, number, number][]): void {
   const st = Z.stadt!;
-  for (const [i, j] of kachelnFuer(Math.min(r, R_MAX))) {
+  for (const [i, j] of liste) {
     const k = kachelSchluessel(i, j);
     if (st.kacheln.has(k)) continue;
     st.kacheln.set(k, 'wartet'); lader.schlange.push([i, j]);

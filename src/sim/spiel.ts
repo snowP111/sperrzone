@@ -11,7 +11,7 @@ import {
   melde, sende, wasser, zN, zUm,
 } from './zustand.js';
 
-const zufall = Math.random;
+const zufall = () => Math.random();
 const S = () => Z.spiel!;
 const ST = () => Z.stadt!;
 
@@ -23,6 +23,7 @@ export function neuesSpiel(schwierigkeit: Schwierigkeit = 'normal'): void {
     naechsterRadius: B.R_START, schwierigkeit };
   Z.buerger = []; Z.zombies = []; Z.einheiten = []; Z.zonen = []; Z.feuer = []; Z.effekte = []; Z.wuerfe = []; Z.faelle = [];
   Z.nester = []; Z.brennend = []; Z.stuetzpunkte = []; Z.meldungen = [];
+  Z.standWeg = false; Z.standFaellig = true;
   bauVon.fill(0); bauArt.fill(0); Z.bauNachId.clear();
   leereSchwachstellen();
   for (const h of ST().haeuser) h.besiedelt = false;
@@ -817,10 +818,12 @@ function naechsteRunde(): void {
   neuBerechnen(felder.schutz!, true); neuBerechnen(felder.beute!, true);
   sp.phase = 'planung';
   fordereAn(sp.radius + 2 * R_STEP + 300);
+  Z.standFaellig = true;
 }
 function atomschlag(): void {
   const sp = S();
   sp.phase = 'ende';
+  Z.standWeg = true; Z.standFaellig = false;
   Z.effekte.push({ art: 'atom', x: 0, y: 0, t: 0, dauer: 3.2 });
   const fmt = (v: number) => Math.round(v).toLocaleString('de-DE');
   const reihen: [string, string][] = [['Stadt', ST().name], ['Schwierigkeit', B.SCHWIERIGKEIT[sp.schwierigkeit].name], ['Runden überstanden', String(sp.runde - 1)], ['Höchste Einwohnerzahl', fmt(sp.maxEinw)], ['Zombies besiegt', fmt(sp.besiegt)]];
