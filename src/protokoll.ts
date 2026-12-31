@@ -16,6 +16,7 @@ export type Aktion =
 
 export type AnWorker =
   | { t: 'lade'; text: string; ort: Ort | null; schwierigkeit: Schwierigkeit }
+  | { t: 'fortsetzen'; schluessel: string }
   | { t: 'aktion'; aktion: Aktion }
   | { t: 'pruefe'; art: Art; x: number; y: number; start: Punkt | null }
   | { t: 'tempo'; tempo: number }
@@ -61,7 +62,9 @@ export interface Reihe { 0: string; 1: string | number }
 
 export type VomWorker =
   | { t: 'laden'; text: string; anteil: number }
-  | { t: 'ladefehler'; text: string }
+  | { t: 'ladefehler'; text: string; stand?: 'netz' | 'unlesbar' }
+  /** Ergebnis des selbsttätigen Speicherns; fehler = null heißt gespeichert */
+  | { t: 'gespeichert'; fehler: string | null }
   | { t: 'bereit'; name: string; einwohner: number }
   | { t: 'teil'; teil: TeilBild }
   | { t: 'haus'; idx: number; steht: boolean; fx?: number; fy?: number; typ: SpezialTyp | null }

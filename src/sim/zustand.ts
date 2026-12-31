@@ -73,6 +73,9 @@ export const Z = {
   spUhr: 0,
   kreisR: 0,
   meldungen: [] as string[],
+  /** Eine Vorbereitung hat begonnen bzw. die Stadt ist verloren: der Spielstand muss nachgeführt werden */
+  standFaellig: false,
+  standWeg: false,
   /** Nachrichten an die Oberfläche (Kartenteile, Änderungen) */
   ausgang: [] as VomWorker[],
 };

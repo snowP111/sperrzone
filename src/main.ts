@@ -2,7 +2,8 @@
    Die Simulation läuft im Worker. */
 import { ARTEN, Art, EINHEIT, ORTE, Ort, SCHWACHSTELLEN_FELD, SCHWIERIGKEIT, Schwierigkeit, TIPP_RADIUS, WELLEN_DAUER, ZONE_AUSBAU } from './balance.js';
 import { titelstadt } from './darstellung/titelstadt.js';
-import { imVorspann, menueOffen, menueTaste, schliesseAlles, starteMenue, zeigePause, zeigeTitel } from './oberflaeche/menue.js';
+import { imVorspann, ladeStaende, menueOffen, menueTaste, schliesseAlles, setzeGesichert, starteMenue, starteNeu, zeigePause, zeigeTitel } from './oberflaeche/menue.js';
+import type { Eintrag } from './spielstaende.js';
 import { merkeBestwert } from './oberflaeche/bestwerte.js';
 import { KURZ, symbol } from './oberflaeche/symbole.js';
 import { setzeMusik, spiele } from './oberflaeche/ton.js';
@@ -25,12 +26,22 @@ let werkzeug: Art | null = null, auswahl: Auswahl | null = null, bauStart: [numb
 /* Mit dem Finger wird erst vorgemerkt (Vorschau), der zweite Tipp auf die Stelle baut. */
 let vorgemerkt: [number, number] | null = null, finger = false;
 let pruefung = { ok: false, haus: -1, bruecke: -1 }, laeuft = false, letzterVersuch: [string, Ort | null, Schwierigkeit] | null = null;
+/* Gesetzt, solange ein Spielstand geladen wird; speicherFehler wartet, bis das Spielfeld zu sehen ist */
+let fortsetzung: Eintrag | null = null, speicherFehler = '';
 
 worker.onmessage = (e: MessageEvent<VomWorker>) => {
   const m = e.data;
   switch (m.t) {
     case 'laden': ladeStand(m.text, m.anteil); break;
-    case 'ladefehler': $('#ladenText').textContent = m.text; $('#ladenTipp').textContent = ''; $('#ladenFehler').hidden = false; titelstadt.stuerze(false); break;
+    case 'ladefehler':
+      clearInterval(tippUhr); $('#ladenText').textContent = m.text; $('#ladenTipp').textContent = ''; $('#ladenFehler').hidden = false; titelstadt.stuerze(false);
+      // Beim Stand führt nur „Nochmal“ (ohne Netz) oder zurück zur Städtewahl weiter
+      $('#nochmalLaden').hidden = m.stand === 'unlesbar'; $('#ersatzLaden').hidden = !!m.stand;
+      break;
+    case 'gespeichert':
+      setzeGesichert(!m.fehler);
+      if (m.fehler) { speicherFehler = m.fehler; if (laeuft) zeigeSpeicherFehler(); }
+      void ladeStaende(); break;
     case 'bereit': bereit(m.einwohner); break;
     case 'teil': teilAufnehmen(m.teil); break;
     case 'haus': hausAendern(m.idx, m.steht, m.fx, m.fy, m.typ); break;
@@ -198,6 +209,7 @@ $('#auswahlKnoepfe').addEventListener('click', e => {
   else if (b.dataset.up) aktion({ a: 'zone', id, up: b.dataset.up as 'tore' | 'wachen' | 'platz' });
   setTimeout(() => zeigeAuswahl(true), 80);
 });
+function zeigeSpeicherFehler(): void { if (speicherFehler) { toast(speicherFehler); speicherFehler = ''; } }
 function setzeText(s: string, t: string): void { const e = $(s); if (e.textContent !== t) e.textContent = t; }
 function aktualisiereHUD(): void {
   if (!snap) return;
@@ -233,7 +245,7 @@ function oeffnePause(): void {
 }
 $('#menueKnopf').addEventListener('click', oeffnePause);
 starteMenue({
-  starte: lade, weiterspielen: () => an({ t: 'pause', pause: pauseVorher }),
+  starte: lade, fortsetzen: setzeFort, weiterspielen: () => an({ t: 'pause', pause: pauseVorher }),
   neustart: () => { if (letzterVersuch) lade(...letzterVersuch); }, beenden: () => verlasse('menue'),
 });
 // App-Wechsel und Sperrbildschirm: die Welle hält an
@@ -379,16 +391,29 @@ const TIPPS = ['Zombies kommen nur über Brücken ans andere Ufer. Brücken lass
   'Was du beim Aufbau kaufst, gibst du vor der Welle zum vollen Preis zurück.', 'Eine Feuerwehr in der Nähe hält Brände klein.', 'Steht das Rathaus noch, gibt es nach jeder Runde mehr Geld.', 'Auch in der Pause kannst du bauen.'];
 let tipp = Math.floor(Math.random() * TIPPS.length), tippUhr = 0;
 function naechsterTipp(): void { tipp = (tipp + 1) % TIPPS.length; $('#ladenTipp').textContent = TIPPS[tipp]; }
-$('#nochmalLaden').addEventListener('click', () => { spiele('ok'); if (letzterVersuch) lade(...letzterVersuch); });
-$('#ersatzLaden').addEventListener('click', () => { spiele('ok'); lade('Ersatzstadt', ORTE[ORTE.length - 1], letzterVersuch?.[2] || 'normal'); });
+$('#nochmalLaden').addEventListener('click', () => { spiele('ok'); if (fortsetzung) setzeFort(fortsetzung); else if (letzterVersuch) lade(...letzterVersuch); });
+$('#ersatzLaden').addEventListener('click', () => { spiele('ok'); void starteNeu('Ersatzstadt', ORTE[ORTE.length - 1], letzterVersuch?.[2] || 'normal'); });
 $('#zurueckStart').addEventListener('click', () => { clearInterval(tippUhr); verlasse('stadt'); });
 
 function ladeStand(text: string, anteil: number): void { $('#ladenText').textContent = text; $('#ladenBalken').style.transform = `scaleX(${anteil})`; }
 let ladeStartZeit = 0;
 function lade(text: string, ort: Ort | null, schwierigkeit: Schwierigkeit): void {
   if (!text && !ort) return;
-  letzterVersuch = [text, ort, schwierigkeit];
+  letzterVersuch = [text, ort, schwierigkeit]; fortsetzung = null;
+  ladeBildschirm(text, ort);
+  an({ t: 'lade', text, ort, schwierigkeit });
+}
+function setzeFort(stand: Eintrag): void {
+  // „Neu beginnen“ und „Nochmal“ brauchen danach Ort und Schwierigkeit wie bei einem neuen Spiel
+  const ort = ORTE.find(o => o.name === stand.name) || null;
+  fortsetzung = stand;
+  letzterVersuch = [stand.name, ort, SCHWIERIGKEIT[stand.schwierigkeit as Schwierigkeit] ? stand.schwierigkeit as Schwierigkeit : 'normal'];
+  ladeBildschirm(stand.name, ort);
+  an({ t: 'fortsetzen', schluessel: stand.schluessel });
+}
+function ladeBildschirm(text: string, ort: Ort | null): void {
   laeuft = false; snap = null; auswahl = null; werkzeug = null; bauStart = null; vorgemerkt = null; gruppe = 0; besterNeu = false; vorWelle = 0;
+  speicherFehler = ''; setzeGesichert(false);
   karteLeeren(); document.body.classList.remove('spielt', 'pausiert', 'baut', 'auswahl-an', 'schwach');
   $('#ende').classList.remove('an'); $('#runde').classList.remove('an'); $('#ladenFehler').hidden = true;
   const fest = !!ort && ort.lat != null;                  // nur feste Städte gibt es in 3D
@@ -398,7 +423,6 @@ function lade(text: string, ort: Ort | null, schwierigkeit: Schwierigkeit): void
   schliesseAlles(); if (fest) $('#vorspann').classList.add('an', 'laedt');
   setzeMusik(true); ladeStand('Suche Stadt', 0.03); naechsterTipp(); clearInterval(tippUhr); tippUhr = window.setInterval(naechsterTipp, 5000);
   ladeStartZeit = performance.now();
-  an({ t: 'lade', text, ort, schwierigkeit });
 }
 async function bereit(einwohner: number): Promise<void> {
   const versuch = letzterVersuch; an({ t: 'pause', pause: false });
@@ -406,7 +430,8 @@ async function bereit(einwohner: number): Promise<void> {
   await new Promise(r => setTimeout(r, Math.max(500, 2300 - (performance.now() - ladeStartZeit))));
   if (versuch !== letzterVersuch || !$('#laden').classList.contains('an')) return;      // inzwischen anders entschieden
   clearInterval(tippUhr); document.body.classList.add('spielt'); laeuft = true;
-  baueListe(); aktualisiereHUD(); hinweisStand(); passeKameraAn(); setzeMusik(false);
+  if (fortsetzung) { setzeGesichert(true); fortsetzung = null; }
+  baueListe(); aktualisiereHUD(); hinweisStand(); passeKameraAn(); setzeMusik(false); zeigeSpeicherFehler();
   const dauer = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700;
   const weg = (e: HTMLElement) => { e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dauer, easing: 'ease-out' }).onfinish = () => { e.classList.remove('an', 'laedt'); titelstadt.stuerze(false); }; };
   weg($('#laden')); weg($('#vorspann'));

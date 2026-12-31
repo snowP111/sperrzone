@@ -1,7 +1,8 @@
 /* Gemeinsame Hilfen für Tests und Test-Bot: Ersatzstadt laden, Runden spielen. */
-import { DT, ORTE, Schwierigkeit } from '../src/balance.js';
+import { DT, ORTE, R_STEP, Schwierigkeit } from '../src/balance.js';
 import { ladeUndStarte } from '../src/sim/lauf.js';
 import { fuehreAus, schritt } from '../src/sim/spiel.js';
+import { kachelnBereit } from '../src/sim/welt.js';
 import { Z } from '../src/sim/zustand.js';
 
 export async function starteErsatzstadt(schwierigkeit?: Schwierigkeit): Promise<void> {
@@ -20,4 +21,8 @@ export async function weiter(): Promise<void> {
     fuehreAus({ a: 'weiter' });
     if (Z.spiel!.phase === 'rundeEnde') await new Promise(r => setTimeout(r, 20));
   }
+}
+/** Wartet auf die Kartenstücke, die im Hintergrund für die nächsten Runden nachladen. */
+export async function karteRuhig(): Promise<void> {
+  while (!kachelnBereit(Z.spiel!.radius + 2 * R_STEP + 300)) await new Promise(r => setTimeout(r, 10));
 }
